@@ -441,20 +441,11 @@ private fun ProfileStepContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
-        ) {
-            MeasurementSystem.entries.forEach { system ->
-                val selected = system == uiState.measurementSystem
-                SelectablePillChip(
-                    label = "${system.label} (${system.distanceUnit}, ${system.weightUnit})",
-                    selected = selected,
-                    onClick = { onMeasurementSelected(system) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+        PAAppBadgePill(
+            text = "Kilometer metric · km · cm · kg",
+            containerColor = PAAppTheme.colors.subtleSurface,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -1,17 +1,25 @@
 package `in`.prashant.paapp.feature.home
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.data.FoundationShellRepository
+import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.PersonalGoal
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import `in`.prashant.paapp.core.data.model.Task
+import `in`.prashant.paapp.core.data.model.TodayTravelSnapshot
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.profile.PersonalisationDefaults
+import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
+import `in`.prashant.paapp.core.permissions.LocalAnchorResult
+import `in`.prashant.paapp.core.permissions.LocalAreaLocationHelper
+import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -29,6 +37,7 @@ data class HomeUiState(
     val dateLabel: String,
     val routineHint: String,
     val avatar: ProfileAvatar = ProfileAvatar.SUNNY_PIP,
+    val profilePhotoPath: String? = null,
     val userProfile: UserProfile = UserProfile(),
     val referenceDate: LocalDate,
     val referenceTime: LocalTime,
@@ -36,9 +45,14 @@ data class HomeUiState(
     val todayProgressFraction: Float,
     val totalTodayCount: Int = 0,
     val completedTodayCount: Int = 0,
+    val overdueCount: Int = 0,
+    val dailyGoalType: DailyGoalType = DailyGoalType.STEPS,
     val dailyStepGoal: Int = UserProfile.DEFAULT_STEP_GOAL,
+    val dailyDistanceGoalKm: Float = UserProfile.DEFAULT_DISTANCE_GOAL_KM,
     val measurementSystem: MeasurementSystem = MeasurementSystem.METRIC,
     val personalGoals: Set<PersonalGoal> = emptySet(),
+    val travelSnapshot: TodayTravelSnapshot = TodayTravelSnapshot(),
+    val nextUpcomingTask: Task? = null,
     val upcomingTasks: List<Task> = emptyList(),
     val remainingUpcomingCount: Int = 0,
     val isLoading: Boolean = false,
@@ -59,10 +73,15 @@ class HomeViewModel(
     private val baseSnapshot = shellRepository.getHomeOverview(today)
     private val headerDateFormatter = DateTimeFormatter.ofPattern("EEEE · MMM d", Locale.getDefault())
 
+    private val localAnchorState = MutableStateFlow(LocalAnchorResult(anchor = null, areaName = null))
+    private val permissionState = MutableStateFlow(Pair(false, false))
+
     val uiState: StateFlow<HomeUiState> = combine(
         taskRepository.observeAllTasks(),
         userProfileRepository.userProfile,
-    ) { allTasks, profile ->
+        localAnchorState,
+        permissionState,
+    ) { allTasks, profile, anchorResult, perms ->
         val currentDate = LocalDate.now(clock)
         val currentTime = LocalTime.now(clock)
         val todayTasks = allTasks.filter { it.scheduledDate == currentDate }
@@ -70,20 +89,37 @@ class HomeViewModel(
         val completedToday = todayTasks.count { it.isCompleted }
         val fraction = if (totalToday == 0) 0f else completedToday.toFloat() / totalToday.toFloat()
         val progressLabel = when {
-            totalToday == 0 -> "No tasks scheduled for today"
-            completedToday == totalToday -> "All $totalToday tasks completed today"
-            else -> "$completedToday of $totalToday tasks completed today"
+            totalToday == 0 -> "No tasks today"
+            completedToday == totalToday -> "$completedToday/$totalToday done"
+            else -> "$completedToday of $totalToday done"
         }
 
         val allUpcoming = allTasks.filterNot { it.isCompleted }
+        val overdueCount = allUpcoming.count { task ->
+            task.scheduledDate.isBefore(currentDate) ||
+                (task.scheduledDate == currentDate && task.scheduledTime?.isBefore(currentTime) == true)
+        }
+        val nextTask = allUpcoming.firstOrNull()
         val previewTasks = allUpcoming.take(4)
-        val remaining = (allUpcoming.size - previewTasks.size).coerceAtLeast(0)
+        val remainingAfterNext = (allUpcoming.size - if (nextTask != null) 1 else 0).coerceAtLeast(0)
+
+        val (hasLocationPerm, hasActivityPerm) = perms
+        val travelSnapshot = TodayTravelSnapshot(
+            localAnchor = anchorResult.anchor,
+            localAreaName = anchorResult.areaName,
+            hasLocationPermission = hasLocationPerm,
+            hasActivityPermission = hasActivityPerm,
+            segments = emptyList(),
+            todaySteps = null,
+            todayDistanceKm = 0.0,
+        )
 
         HomeUiState(
             greeting = PersonalisationDefaults.buildPersonalGreeting(profile, currentTime),
             dateLabel = currentDate.format(headerDateFormatter).uppercase(Locale.getDefault()),
             routineHint = PersonalisationDefaults.buildRoutineHint(profile, currentTime),
             avatar = profile.avatar,
+            profilePhotoPath = profile.profilePhotoPath,
             userProfile = profile,
             referenceDate = currentDate,
             referenceTime = currentTime,
@@ -91,11 +127,16 @@ class HomeViewModel(
             todayProgressFraction = fraction,
             totalTodayCount = totalToday,
             completedTodayCount = completedToday,
+            overdueCount = overdueCount,
+            dailyGoalType = profile.dailyGoalType,
             dailyStepGoal = profile.dailyStepGoal,
-            measurementSystem = profile.measurementSystem,
+            dailyDistanceGoalKm = profile.dailyDistanceGoalKm,
+            measurementSystem = MeasurementSystem.METRIC,
             personalGoals = profile.personalGoals,
+            travelSnapshot = travelSnapshot,
+            nextUpcomingTask = nextTask,
             upcomingTasks = previewTasks,
-            remainingUpcomingCount = remaining,
+            remainingUpcomingCount = remainingAfterNext,
             isLoading = false,
             errorMessage = null,
         )
@@ -104,10 +145,10 @@ class HomeViewModel(
             HomeUiState(
                 greeting = baseSnapshot.greeting,
                 dateLabel = baseSnapshot.dateLabel.uppercase(Locale.getDefault()),
-                routineHint = "Set up your daily rhythm anytime in Profile.",
+                routineHint = "",
                 referenceDate = today,
                 referenceTime = LocalTime.now(clock),
-                todayProgressLabel = "No tasks scheduled for today",
+                todayProgressLabel = "No tasks today",
                 todayProgressFraction = 0f,
                 isLoading = false,
                 errorMessage = error.message ?: "Unable to load today's tasks.",
@@ -119,14 +160,26 @@ class HomeViewModel(
         initialValue = HomeUiState(
             greeting = baseSnapshot.greeting,
             dateLabel = baseSnapshot.dateLabel.uppercase(Locale.getDefault()),
-            routineHint = "Loading your daily overview...",
+            routineHint = "",
             referenceDate = today,
             referenceTime = LocalTime.now(clock),
-            todayProgressLabel = "No tasks scheduled for today",
+            todayProgressLabel = "No tasks today",
             todayProgressFraction = 0f,
             isLoading = true,
         ),
     )
+
+    fun refreshLocalContext(context: Context) {
+        val snapshot = PermissionStatusHelper.snapshot(context)
+        permissionState.value = snapshot.locationGranted to snapshot.activityRecognitionGranted
+        if (snapshot.locationGranted) {
+            viewModelScope.launch {
+                localAnchorState.value = LocalAreaLocationHelper.readLocalAnchorIfPermitted(context)
+            }
+        } else {
+            localAnchorState.value = LocalAnchorResult(anchor = null, areaName = null)
+        }
+    }
 
     fun toggleTaskCompletion(task: Task) {
         viewModelScope.launch {
@@ -143,7 +196,9 @@ class HomeViewModel(
     }
 
     fun deleteProfileData() {
+        val oldPhoto = uiState.value.profilePhotoPath
         viewModelScope.launch {
+            ProfilePhotoStorage.deletePhoto(oldPhoto)
             userProfileRepository.clearProfileData(keepOnboardingCompleted = true)
         }
     }

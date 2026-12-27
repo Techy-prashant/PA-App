@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -136,16 +137,22 @@ fun PAAppShell(
         ) {
             composable(TopLevelDestination.HOME.route) {
                 val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+                val context = LocalContext.current
                 HomeScreen(
                     uiState = homeUiState,
                     currentThemeMode = currentThemeMode,
                     onThemeModeSelected = onThemeModeSelected,
                     onSaveProfileEdits = homeViewModel::updateProfile,
+                    onRefreshLocalContext = { homeViewModel.refreshLocalContext(context) },
                     onReplayOnboarding = onReplayOnboarding,
                     onDeleteProfileData = homeViewModel::deleteProfileData,
                     onToggleTaskCompletion = homeViewModel::toggleTaskCompletion,
                     onTaskClick = { task ->
                         taskEditorViewModel.startEdit(task)
+                        showTaskEditor = true
+                    },
+                    onQuickAddTask = {
+                        taskEditorViewModel.startCreate(homeUiState.referenceDate)
                         showTaskEditor = true
                     },
                     onNavigateToPlanner = {

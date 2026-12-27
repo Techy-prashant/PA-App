@@ -124,7 +124,7 @@ class PAAppShellNavigationTest {
             .assertCountEquals(3)
 
         composeRule.onNode(navTab("Home")).assertIsSelected()
-        composeRule.onNodeWithText("No tasks scheduled for today").assertIsDisplayed()
+        composeRule.onNodeWithText("No upcoming tasks").assertIsDisplayed()
 
         // Planner empty state
         composeRule.onNode(navTab("Planner")).performClick()
@@ -155,13 +155,13 @@ class PAAppShellNavigationTest {
         // Verify in Planner and on Home
         composeRule.onNodeWithText("Buy groceries").assertIsDisplayed()
         composeRule.onNode(navTab("Home")).performClick()
-        composeRule.onNodeWithText("0 of 1 tasks completed today").assertIsDisplayed()
+        composeRule.onNodeWithText("0/1").assertIsDisplayed()
         composeRule.onNodeWithText("Buy groceries").assertIsDisplayed()
 
         // Complete task from Home and verify progress updates
         composeRule.onNodeWithContentDescription("Mark Buy groceries completed").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("All 1 tasks completed today").assertIsDisplayed()
+        composeRule.onNodeWithText("1/1").assertIsDisplayed()
 
         // Open task in Planner to edit and delete with confirmation
         composeRule.onNode(navTab("Planner")).performClick()
@@ -216,7 +216,7 @@ class PAAppShellNavigationTest {
         }
 
         composeRule.onNodeWithContentDescription("Profile and settings").performClick()
-        composeRule.onNodeWithText("Profile & settings").assertIsDisplayed()
+        composeRule.onNodeWithText("You & Goals").assertIsDisplayed()
 
         composeRule.onNodeWithText("Dark").performClick()
         composeRule.waitForIdle()

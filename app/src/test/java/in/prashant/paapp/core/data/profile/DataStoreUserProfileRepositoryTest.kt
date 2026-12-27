@@ -2,8 +2,11 @@ package `in`.prashant.paapp.core.data.profile
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import `in`.prashant.paapp.core.data.model.ActivityPreference
+import `in`.prashant.paapp.core.data.model.DailyGoalType
+import `in`.prashant.paapp.core.data.model.LocalDataRetention
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.PersonalGoal
+import `in`.prashant.paapp.core.data.model.PlannerNotificationType
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import `in`.prashant.paapp.core.data.model.UserProfile
 import kotlinx.coroutines.CoroutineScope
@@ -46,11 +49,14 @@ class DataStoreUserProfileRepositoryTest {
         val savedProfile = UserProfile(
             preferredName = "Prashant",
             avatar = ProfileAvatar.RUNNER_PIP,
+            profilePhotoPath = "/data/user/0/in.prashant.paapp/files/pfp/avatar_1.jpg",
             age = 26,
             heightCm = 175f,
             weightKg = 70f,
             measurementSystem = MeasurementSystem.METRIC,
+            dailyGoalType = DailyGoalType.DISTANCE_KM,
             dailyStepGoal = 8_000,
+            dailyDistanceGoalKm = 6.5f,
             wakeUpTime = LocalTime.of(6, 30),
             sleepTime = LocalTime.of(22, 45),
             workStartTime = LocalTime.of(9, 30),
@@ -59,6 +65,14 @@ class DataStoreUserProfileRepositoryTest {
             breakFrequencyMinutes = 45,
             personalGoals = setOf(PersonalGoal.MORE_MOVEMENT, PersonalGoal.BALANCED_SCHEDULE),
             activityPreferences = setOf(ActivityPreference.WALKING, ActivityPreference.RUNNING),
+            plannerNotificationsEnabled = true,
+            plannerNotificationType = PlannerNotificationType.PRIORITY_PING,
+            plannerNotificationSoundUri = "content://media/internal/audio/media/1",
+            plannerNotificationSoundTitle = "Chime",
+            alarmNotificationsEnabled = false,
+            alarmSoundUri = "content://media/internal/audio/media/2",
+            alarmSoundTitle = "Dawn",
+            localDataRetention = LocalDataRetention.FIVE_YEARS,
             onboardingCompleted = true,
         )
         repo1.saveProfile(savedProfile)
@@ -73,6 +87,14 @@ class DataStoreUserProfileRepositoryTest {
         assertTrue(restored.onboardingCompleted)
         assertEquals("Prashant", restored.preferredName)
         assertEquals(ProfileAvatar.RUNNER_PIP, restored.avatar)
+        assertEquals("/data/user/0/in.prashant.paapp/files/pfp/avatar_1.jpg", restored.profilePhotoPath)
+        assertEquals(DailyGoalType.DISTANCE_KM, restored.dailyGoalType)
+        assertEquals(6.5f, restored.dailyDistanceGoalKm, 0.01f)
+        assertEquals(PlannerNotificationType.PRIORITY_PING, restored.plannerNotificationType)
+        assertEquals("Chime", restored.plannerNotificationSoundTitle)
+        assertFalse(restored.alarmNotificationsEnabled)
+        assertEquals("Dawn", restored.alarmSoundTitle)
+        assertEquals(LocalDataRetention.FIVE_YEARS, restored.localDataRetention)
         assertEquals(26, restored.age)
         assertEquals(8_000, restored.dailyStepGoal)
         assertEquals(45, restored.breakFrequencyMinutes)

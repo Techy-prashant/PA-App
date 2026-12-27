@@ -7,6 +7,7 @@ import `in`.prashant.paapp.core.data.ActivityRecordItem
 import `in`.prashant.paapp.core.data.DayChipItem
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.model.ActivityPreference
+import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
@@ -22,7 +23,9 @@ data class ActivityUiState(
     val weekDays: List<DayChipItem>,
     val selectedHistoryDate: LocalDate,
     val records: List<ActivityRecordItem>,
+    val dailyGoalType: DailyGoalType = DailyGoalType.STEPS,
     val dailyStepGoal: Int = UserProfile.DEFAULT_STEP_GOAL,
+    val dailyDistanceGoalKm: Float = UserProfile.DEFAULT_DISTANCE_GOAL_KM,
     val measurementSystem: MeasurementSystem = MeasurementSystem.METRIC,
     val activityPreferences: Set<ActivityPreference> = emptySet(),
     val routeTrackingEnabled: Boolean = false,
@@ -48,12 +51,14 @@ class ActivityViewModel(
             weekDays = weekDays,
             selectedHistoryDate = date,
             records = shellRepository.getInitialActivityRecords(),
+            dailyGoalType = profile.dailyGoalType,
             dailyStepGoal = profile.dailyStepGoal,
-            measurementSystem = profile.measurementSystem,
+            dailyDistanceGoalKm = profile.dailyDistanceGoalKm,
+            measurementSystem = MeasurementSystem.METRIC,
             activityPreferences = profile.activityPreferences,
             routeTrackingEnabled = profile.routeTrackingEnabled,
             stepsDisplay = "—",
-            distanceDisplay = "0.0 ${profile.measurementSystem.distanceUnit}",
+            distanceDisplay = "0.0 km",
         )
     }.stateIn(
         scope = viewModelScope,

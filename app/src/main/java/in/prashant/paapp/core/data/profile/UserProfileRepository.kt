@@ -12,8 +12,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import `in`.prashant.paapp.core.data.model.ActivityPreference
+import `in`.prashant.paapp.core.data.model.DailyGoalType
+import `in`.prashant.paapp.core.data.model.LocalDataRetention
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.PersonalGoal
+import `in`.prashant.paapp.core.data.model.PlannerNotificationType
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import `in`.prashant.paapp.core.data.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -76,9 +79,9 @@ class DataStoreUserProfileRepository(
             ProfileAvatar.entries.find { it.name == raw }
         } ?: ProfileAvatar.SUNNY_PIP
 
-        val units = prefs[KEY_MEASUREMENT_SYSTEM]?.let { raw ->
-            MeasurementSystem.entries.find { it.name == raw }
-        } ?: MeasurementSystem.METRIC
+        val goalType = prefs[KEY_DAILY_GOAL_TYPE]?.let { raw ->
+            DailyGoalType.entries.find { it.name == raw }
+        } ?: DailyGoalType.STEPS
 
         val activeDays = prefs[KEY_ACTIVE_DAYS]?.mapNotNull { raw ->
             DayOfWeek.entries.find { it.name == raw }
@@ -92,14 +95,25 @@ class DataStoreUserProfileRepository(
             ActivityPreference.entries.find { it.name == raw }
         }?.toSet() ?: emptySet()
 
+        val plannerType = prefs[KEY_PLANNER_NOTIF_TYPE]?.let { raw ->
+            PlannerNotificationType.entries.find { it.name == raw }
+        } ?: PlannerNotificationType.GENTLE_BANNER
+
+        val retention = prefs[KEY_DATA_RETENTION]?.let { raw ->
+            LocalDataRetention.entries.find { it.name == raw }
+        } ?: LocalDataRetention.ONE_YEAR
+
         return UserProfile(
             preferredName = prefs[KEY_PREFERRED_NAME].orEmpty(),
             avatar = avatar,
+            profilePhotoPath = prefs[KEY_PROFILE_PHOTO_PATH],
             age = prefs[KEY_AGE],
             heightCm = prefs[KEY_HEIGHT_CM],
             weightKg = prefs[KEY_WEIGHT_KG],
-            measurementSystem = units,
+            measurementSystem = MeasurementSystem.METRIC,
+            dailyGoalType = goalType,
             dailyStepGoal = prefs[KEY_DAILY_STEP_GOAL] ?: UserProfile.DEFAULT_STEP_GOAL,
+            dailyDistanceGoalKm = prefs[KEY_DAILY_DISTANCE_GOAL_KM] ?: UserProfile.DEFAULT_DISTANCE_GOAL_KM,
             wakeUpTime = prefs[KEY_WAKE_TIME_SEC]?.let { LocalTime.ofSecondOfDay(it.toLong()) }
                 ?: UserProfile.DEFAULT_WAKE_TIME,
             sleepTime = prefs[KEY_SLEEP_TIME_SEC]?.let { LocalTime.ofSecondOfDay(it.toLong()) }
@@ -116,6 +130,15 @@ class DataStoreUserProfileRepository(
             activityTrackingEnabled = prefs[KEY_ACTIVITY_TRACKING] ?: false,
             notificationsEnabled = prefs[KEY_NOTIFICATIONS] ?: false,
             exactAlarmsEnabled = prefs[KEY_EXACT_ALARMS] ?: false,
+            plannerNotificationsEnabled = prefs[KEY_PLANNER_NOTIFS_ENABLED] ?: true,
+            plannerNotificationType = plannerType,
+            plannerNotificationSoundUri = prefs[KEY_PLANNER_SOUND_URI],
+            plannerNotificationSoundTitle = prefs[KEY_PLANNER_SOUND_TITLE]
+                ?: UserProfile.DEFAULT_NOTIFICATION_SOUND_TITLE,
+            alarmNotificationsEnabled = prefs[KEY_ALARM_NOTIFS_ENABLED] ?: true,
+            alarmSoundUri = prefs[KEY_ALARM_SOUND_URI],
+            alarmSoundTitle = prefs[KEY_ALARM_SOUND_TITLE] ?: UserProfile.DEFAULT_ALARM_SOUND_TITLE,
+            localDataRetention = retention,
             onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
         )
     }
@@ -133,12 +156,20 @@ class DataStoreUserProfileRepository(
 
         prefs[KEY_AVATAR] = profile.avatar.name
 
+        if (profile.profilePhotoPath.isNullOrBlank()) {
+            prefs.remove(KEY_PROFILE_PHOTO_PATH)
+        } else {
+            prefs[KEY_PROFILE_PHOTO_PATH] = profile.profilePhotoPath
+        }
+
         if (profile.age == null) prefs.remove(KEY_AGE) else prefs[KEY_AGE] = profile.age
         if (profile.heightCm == null) prefs.remove(KEY_HEIGHT_CM) else prefs[KEY_HEIGHT_CM] = profile.heightCm
         if (profile.weightKg == null) prefs.remove(KEY_WEIGHT_KG) else prefs[KEY_WEIGHT_KG] = profile.weightKg
 
-        prefs[KEY_MEASUREMENT_SYSTEM] = profile.measurementSystem.name
+        prefs[KEY_MEASUREMENT_SYSTEM] = MeasurementSystem.METRIC.name
+        prefs[KEY_DAILY_GOAL_TYPE] = profile.dailyGoalType.name
         prefs[KEY_DAILY_STEP_GOAL] = profile.dailyStepGoal
+        prefs[KEY_DAILY_DISTANCE_GOAL_KM] = profile.dailyDistanceGoalKm
         prefs[KEY_WAKE_TIME_SEC] = profile.wakeUpTime.toSecondOfDay()
         prefs[KEY_SLEEP_TIME_SEC] = profile.sleepTime.toSecondOfDay()
         prefs[KEY_WORK_START_SEC] = profile.workStartTime.toSecondOfDay()
@@ -151,17 +182,38 @@ class DataStoreUserProfileRepository(
         prefs[KEY_ACTIVITY_TRACKING] = profile.activityTrackingEnabled
         prefs[KEY_NOTIFICATIONS] = profile.notificationsEnabled
         prefs[KEY_EXACT_ALARMS] = profile.exactAlarmsEnabled
+        prefs[KEY_PLANNER_NOTIFS_ENABLED] = profile.plannerNotificationsEnabled
+        prefs[KEY_PLANNER_NOTIF_TYPE] = profile.plannerNotificationType.name
+
+        if (profile.plannerNotificationSoundUri.isNullOrBlank()) {
+            prefs.remove(KEY_PLANNER_SOUND_URI)
+        } else {
+            prefs[KEY_PLANNER_SOUND_URI] = profile.plannerNotificationSoundUri
+        }
+        prefs[KEY_PLANNER_SOUND_TITLE] = profile.plannerNotificationSoundTitle
+
+        prefs[KEY_ALARM_NOTIFS_ENABLED] = profile.alarmNotificationsEnabled
+        if (profile.alarmSoundUri.isNullOrBlank()) {
+            prefs.remove(KEY_ALARM_SOUND_URI)
+        } else {
+            prefs[KEY_ALARM_SOUND_URI] = profile.alarmSoundUri
+        }
+        prefs[KEY_ALARM_SOUND_TITLE] = profile.alarmSoundTitle
+        prefs[KEY_DATA_RETENTION] = profile.localDataRetention.name
         prefs[KEY_ONBOARDING_COMPLETED] = profile.onboardingCompleted
     }
 
     private companion object {
         val KEY_PREFERRED_NAME = stringPreferencesKey("preferred_name")
         val KEY_AVATAR = stringPreferencesKey("avatar")
+        val KEY_PROFILE_PHOTO_PATH = stringPreferencesKey("profile_photo_path")
         val KEY_AGE = intPreferencesKey("age")
         val KEY_HEIGHT_CM = floatPreferencesKey("height_cm")
         val KEY_WEIGHT_KG = floatPreferencesKey("weight_kg")
         val KEY_MEASUREMENT_SYSTEM = stringPreferencesKey("measurement_system")
+        val KEY_DAILY_GOAL_TYPE = stringPreferencesKey("daily_goal_type")
         val KEY_DAILY_STEP_GOAL = intPreferencesKey("daily_step_goal")
+        val KEY_DAILY_DISTANCE_GOAL_KM = floatPreferencesKey("daily_distance_goal_km")
         val KEY_WAKE_TIME_SEC = intPreferencesKey("wake_time_sec")
         val KEY_SLEEP_TIME_SEC = intPreferencesKey("sleep_time_sec")
         val KEY_WORK_START_SEC = intPreferencesKey("work_start_sec")
@@ -174,6 +226,14 @@ class DataStoreUserProfileRepository(
         val KEY_ACTIVITY_TRACKING = booleanPreferencesKey("activity_tracking_enabled")
         val KEY_NOTIFICATIONS = booleanPreferencesKey("notifications_enabled")
         val KEY_EXACT_ALARMS = booleanPreferencesKey("exact_alarms_enabled")
+        val KEY_PLANNER_NOTIFS_ENABLED = booleanPreferencesKey("planner_notifs_enabled")
+        val KEY_PLANNER_NOTIF_TYPE = stringPreferencesKey("planner_notif_type")
+        val KEY_PLANNER_SOUND_URI = stringPreferencesKey("planner_sound_uri")
+        val KEY_PLANNER_SOUND_TITLE = stringPreferencesKey("planner_sound_title")
+        val KEY_ALARM_NOTIFS_ENABLED = booleanPreferencesKey("alarm_notifs_enabled")
+        val KEY_ALARM_SOUND_URI = stringPreferencesKey("alarm_sound_uri")
+        val KEY_ALARM_SOUND_TITLE = stringPreferencesKey("alarm_sound_title")
+        val KEY_DATA_RETENTION = stringPreferencesKey("local_data_retention")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 }

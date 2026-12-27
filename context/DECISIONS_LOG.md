@@ -67,6 +67,16 @@
   - Gate first-launch routing in `MainActivity` on `AppThemeUiState.Ready` so onboarding runs only when `!onboardingCompleted`, supports skipping optional fields, and handles `SavedStateHandle` draft restoration.
 - **Rationale:** Zero third-party asset license ambiguity, full accessibility (`Role.Tab` + `contentDescription` + reduced-motion support), and zero migration risk to existing Room task data.
 
+### DEC-009 — Streamlined Home Dashboard (2D Local Travel Map + Interactive Widgets) & Profile Studio
+- **Date:** 2026-12-28
+- **Status:** Approved / Implemented
+- **Decision:**
+  - Enforce **kilometer metrics only** (`km`, `cm`, `kg`) across Home, Activity, Onboarding, and Profile Settings, while allowing the user to pick either **Steps** or **Distance (km)** as their daily target (`DailyGoalType`).
+  - Place a theme-native Jetpack Compose `Canvas` **2D local area map** (`LocalTravelMapCard`) at the top of Home using `TravelMapProjector` to zoom strictly to today's travelled bounding box (color-coded `Walk` Teal, `Run` Tangerine, `Ride` Periwinkle paths with inline mode badges, or an honest local area canvas when no route is recorded yet).
+  - Replace verbose Home text blocks with two interactive animated numeric widgets (`PlannerAchievementWidget`, `ActivityDistanceWidget`) and a concise `NextUpcomingTaskSection`.
+  - Upgrade Profile & Settings into a responsive 3-tab studio (`You & Goals`, `Alerts & Sound`, `Access & Data`) supporting local PFP upload via Android Photo Picker (`ProfilePhotoStorage` in `filesDir/pfp`), interactive height/weight/target sliders, Planner notification types & system `RingtoneManager` sound pickers for Planner & Alarm notifications, permission toggles (notifications, activity recognition, location), and local data retention windows (`Weekly only`, `1 month`, `6 months`, `1 year`, `2 years`, `5 years`).
+- **Rationale:** Delivers instant customization, clear numeric comprehension on Home, and strict local-first privacy with zero cloud dependencies or map API keys.
+
 ---
 
 ## Remaining Open Decisions (Deferred to Future Phases)

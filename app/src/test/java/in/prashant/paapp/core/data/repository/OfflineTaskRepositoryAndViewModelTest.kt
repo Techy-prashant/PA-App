@@ -114,7 +114,7 @@ class OfflineTaskRepositoryAndViewModelTest {
         advanceUntilIdle()
 
         val homeAfterComplete = homeViewModel.uiState.first { !it.isLoading && it.todayProgressFraction == 0.5f }
-        assertEquals("1 of 2 tasks completed today", homeAfterComplete.todayProgressLabel)
+        assertEquals("1 of 2 done", homeAfterComplete.todayProgressLabel)
         assertEquals(listOf("Overdue item", "Evening plan", "Tomorrow prep"), homeAfterComplete.upcomingTasks.map { it.title })
 
         val plannerAfterComplete = plannerViewModel.uiState.first { it.completedTasks.size == 1 }
@@ -123,7 +123,7 @@ class OfflineTaskRepositoryAndViewModelTest {
         plannerViewModel.toggleTaskCompletion(plannerAfterComplete.completedTasks.first())
         advanceUntilIdle()
         val homeReopened = homeViewModel.uiState.first { it.todayProgressFraction == 0f }
-        assertEquals("0 of 2 tasks completed today", homeReopened.todayProgressLabel)
+        assertEquals("0 of 2 done", homeReopened.todayProgressLabel)
 
         plannerViewModel.selectDateFilter(tomorrow)
         val plannerFiltered = plannerViewModel.uiState.first { it.filter is PlannerFilter.ByDate }

@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.data.DayChipItem
+import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.design.ActivityTrailIllustration
 import `in`.prashant.paapp.core.design.AnimatedProgressArc
 import `in`.prashant.paapp.core.design.PAAppBadgePill
@@ -116,7 +117,11 @@ fun ActivityScreen(
                                 contentColor = PAAppTheme.colors.onActivityContainer,
                             )
                             Text(
-                                text = "%,d steps target".format(uiState.dailyStepGoal),
+                                text = if (uiState.dailyGoalType == DailyGoalType.DISTANCE_KM) {
+                                    "%.1f km target".format(uiState.dailyDistanceGoalKm)
+                                } else {
+                                    "%,d steps target".format(uiState.dailyStepGoal)
+                                },
                                 style = MaterialTheme.typography.headlineSmall.tabularNumbers(),
                                 color = PAAppTheme.colors.onActivityContainer,
                             )

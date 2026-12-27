@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalTime
-import kotlin.math.roundToInt
 
 data class OnboardingUiState(
     val step: OnboardingStep = OnboardingStep.WELCOME,
@@ -277,27 +276,15 @@ class OnboardingViewModel(
         }
         if (state.heightInput.isNotBlank()) {
             val height = state.heightInput.toFloatOrNull()
-            val valid = height != null && if (state.measurementSystem == MeasurementSystem.METRIC) {
-                height in 50f..260f
-            } else {
-                height in 20f..102f
-            }
-            if (!valid) {
-                val hint = if (state.measurementSystem == MeasurementSystem.METRIC) "50–260 cm" else "20–102 in"
-                _uiState.update { it.copy(validationError = "Enter a valid height ($hint), or leave blank.") }
+            if (height == null || height !in 50f..260f) {
+                _uiState.update { it.copy(validationError = "Enter a valid height (50–260 cm), or leave blank.") }
                 return false
             }
         }
         if (state.weightInput.isNotBlank()) {
             val weight = state.weightInput.toFloatOrNull()
-            val valid = weight != null && if (state.measurementSystem == MeasurementSystem.METRIC) {
-                weight in 15f..350f
-            } else {
-                weight in 33f..770f
-            }
-            if (!valid) {
-                val hint = if (state.measurementSystem == MeasurementSystem.METRIC) "15–350 kg" else "33–770 lb"
-                _uiState.update { it.copy(validationError = "Enter a valid weight ($hint), or leave blank.") }
+            if (weight == null || weight !in 15f..350f) {
+                _uiState.update { it.copy(validationError = "Enter a valid weight (15–350 kg), or leave blank.") }
                 return false
             }
         }
@@ -338,12 +325,8 @@ class OnboardingViewModel(
 
     private fun OnboardingUiState.toUserProfile(onboardingCompleted: Boolean): UserProfile {
         val parsedAge = ageInput.toIntOrNull()
-        val parsedHeightCm = heightInput.toFloatOrNull()?.let { value ->
-            if (measurementSystem == MeasurementSystem.METRIC) value else (value * 2.54f * 10f).roundToInt() / 10f
-        }
-        val parsedWeightKg = weightInput.toFloatOrNull()?.let { value ->
-            if (measurementSystem == MeasurementSystem.METRIC) value else (value * 0.453592f * 10f).roundToInt() / 10f
-        }
+        val parsedHeightCm = heightInput.toFloatOrNull()
+        val parsedWeightKg = weightInput.toFloatOrNull()
         return UserProfile(
             preferredName = preferredName.trim(),
             avatar = avatar,
