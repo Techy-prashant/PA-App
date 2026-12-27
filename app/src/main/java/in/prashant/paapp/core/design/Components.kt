@@ -1,6 +1,8 @@
 package `in`.prashant.paapp.core.design
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,10 +27,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -256,6 +261,96 @@ fun PAAppEmptyStateCard(
                     onClick = onActionClick,
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun AnimatedProgressArc(
+    progress: Float,
+    trackColor: Color,
+    progressColor: Color,
+    modifier: Modifier = Modifier,
+    strokeWidthDp: Float = 8f,
+    content: @Composable () -> Unit = {},
+) {
+    val reducedMotion = rememberPrefersReducedMotion()
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = if (reducedMotion) {
+            androidx.compose.animation.core.snap()
+        } else {
+            PAAppMotion.gentleSpring()
+        },
+        label = "progressArc",
+    )
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val stroke = Stroke(width = strokeWidthDp.dp.toPx(), cap = StrokeCap.Round)
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = stroke,
+            )
+            if (animatedProgress > 0f) {
+                drawArc(
+                    color = progressColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * animatedProgress,
+                    useCenter = false,
+                    style = stroke,
+                )
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+fun PAAppIllustratedEmptyState(
+    illustration: @Composable () -> Unit,
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = PAAppTheme.spacing.md,
+                vertical = PAAppTheme.spacing.lg,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        illustration()
+        Spacer(modifier = Modifier.height(PAAppTheme.spacing.md))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(PAAppTheme.spacing.xs))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (actionLabel != null && onActionClick != null) {
+            Spacer(modifier = Modifier.height(PAAppTheme.spacing.lg))
+            PAAppSecondaryButton(
+                text = actionLabel,
+                onClick = onActionClick,
+            )
         }
     }
 }

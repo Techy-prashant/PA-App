@@ -91,10 +91,11 @@ Base unit: **4dp**.
 3. **Inputs & Pickers:**
    - Rounded `16dp` containers with soft sand `#EFECE2` fill and clear Periwinkle focus border.
    - Time selection uses native Material 3 TimePicker or tactile wheel/dial with clear AM/PM or 24h formatting matching system settings.
-4. **Navigation:**
-   - Bottom navigation bar with **exactly three destinations**: **Home**, **Planner**, and **Activity**, with clear selected and unselected states.
-   - Global floating **`+`** action opening a quick-creation menu (Task, Reminder, Alarm, Activity).
-   - Settings is accessed from Home (never a 4th bottom navigation tab).
+4. **Signature Icon-First Bottom Navigation (`SignatureBottomDock`):**
+   - Floating pill dock with **exactly three icon-first destinations**: **Home**, **Planner**, and **Activity**, without permanent visible text labels as the primary navigation mechanism.
+   - Fluid spring-driven travelling pill indicator (`Lime` highlight) + custom multi-part Compose `Canvas` icon animations per destination + light haptic feedback + `Role.Tab` and `contentDescription` accessibility semantics + reduced-motion support.
+   - Separate circular floating **`+`** quick-creation action paired beside the navigation dock.
+   - Profile & Settings is accessed from Home's avatar entry point (never a 4th bottom navigation tab).
 
 ---
 

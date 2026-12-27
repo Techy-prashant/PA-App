@@ -58,6 +58,15 @@
   - Use **DataStore Preferences `1.3.0`** (`pa_app_preferences`) for `ThemeMode`, gating initial UI composition in `MainActivity` on `AppThemeUiState.Ready` to prevent theme flicker on cold start.
 - **Rationale:** Verified compatible with AGP `9.5.3` (`compileSdk = 37`, Kotlin `2.2.10`) and satisfies offline-first, non-destructive persistence requirements.
 
+### DEC-008 — Custom Compose Illustrations, Icon-First Signature Navigation & Local Personalisation Profile
+- **Date:** 2026-12-27
+- **Status:** Approved / Implemented
+- **Decision:**
+  - Build all illustrations ("Pip & Time" family) and animated bottom navigation icons (`SignatureBottomDock`) natively using Jetpack Compose `Canvas` and `updateTransition`/`Animatable`/`spring` APIs rather than external Lottie or third-party icon packages.
+  - Persist `UserProfile` and `onboardingCompleted` in a dedicated local `DataStore<Preferences>` (`pa_app_profile`) via `DataStoreUserProfileRepository`, preserving the existing Room task database untouched.
+  - Gate first-launch routing in `MainActivity` on `AppThemeUiState.Ready` so onboarding runs only when `!onboardingCompleted`, supports skipping optional fields, and handles `SavedStateHandle` draft restoration.
+- **Rationale:** Zero third-party asset license ambiguity, full accessibility (`Role.Tab` + `contentDescription` + reduced-motion support), and zero migration risk to existing Room task data.
+
 ---
 
 ## Remaining Open Decisions (Deferred to Future Phases)

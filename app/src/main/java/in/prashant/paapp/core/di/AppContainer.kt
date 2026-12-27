@@ -6,12 +6,16 @@ import `in`.prashant.paapp.core.data.local.PAAppDatabase
 import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesRepository
 import `in`.prashant.paapp.core.data.preferences.UserPreferencesRepository
 import `in`.prashant.paapp.core.data.preferences.userPreferencesDataStore
+import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
+import `in`.prashant.paapp.core.data.profile.UserProfileRepository
+import `in`.prashant.paapp.core.data.profile.userProfileDataStore
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 
 interface AppContainer {
     val taskRepository: TaskRepository
     val userPreferencesRepository: UserPreferencesRepository
+    val userProfileRepository: UserProfileRepository
     val foundationShellRepository: FoundationShellRepository
 }
 
@@ -31,6 +35,10 @@ class DefaultAppContainer(
 
     override val userPreferencesRepository: UserPreferencesRepository by lazy {
         DataStoreUserPreferencesRepository(dataStore = appContext.userPreferencesDataStore)
+    }
+
+    override val userProfileRepository: UserProfileRepository by lazy {
+        DataStoreUserProfileRepository(dataStore = appContext.userProfileDataStore)
     }
 
     override val foundationShellRepository: FoundationShellRepository by lazy {

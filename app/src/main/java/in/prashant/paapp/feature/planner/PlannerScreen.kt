@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,14 +35,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
 import `in`.prashant.paapp.core.data.DayChipItem
 import `in`.prashant.paapp.core.data.model.Task
-import `in`.prashant.paapp.core.design.PAAppEmptyStateCard
+import `in`.prashant.paapp.core.design.PAAppIllustratedEmptyState
 import `in`.prashant.paapp.core.design.PAAppSectionHeader
 import `in`.prashant.paapp.core.design.PAAppSurfaceCard
 import `in`.prashant.paapp.core.design.PAAppTheme
+import `in`.prashant.paapp.core.design.PlannerEmptyIllustration
+import `in`.prashant.paapp.core.design.WarmEditorialBackdrop
+import `in`.prashant.paapp.core.design.editorialEyebrow
 import `in`.prashant.paapp.core.design.tabularNumbers
 import java.time.LocalDate
 import java.time.LocalTime
@@ -57,6 +60,7 @@ fun PlannerScreen(
     onTaskClick: (Task) -> Unit,
     onToggleTaskCompletion: (Task) -> Unit,
     modifier: Modifier = Modifier,
+    bottomContentPadding: Dp = 112.dp,
 ) {
     val filterRowState = rememberLazyListState()
     val defaultNewTaskDate = when (val filter = uiState.filter) {
@@ -73,173 +77,173 @@ fun PlannerScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(
-            start = PAAppTheme.spacing.screenHorizontal,
-            end = PAAppTheme.spacing.screenHorizontal,
-            top = PAAppTheme.spacing.md,
-            bottom = 96.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
-    ) {
-        item(key = "planner_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xxs),
+    WarmEditorialBackdrop(modifier = modifier) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(
+                start = PAAppTheme.spacing.screenHorizontal,
+                end = PAAppTheme.spacing.screenHorizontal,
+                top = PAAppTheme.spacing.md,
+                bottom = bottomContentPadding + PAAppTheme.spacing.md,
+            ),
+            verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+        ) {
+            item(key = "planner_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "Planner",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = "Tasks, deadlines and daily schedule",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(modifier = Modifier.width(PAAppTheme.spacing.sm))
-                Button(
-                    onClick = { onAddTaskClick(defaultNewTaskDate) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                    contentPadding = PaddingValues(
-                        horizontal = PAAppTheme.spacing.md,
-                        vertical = PAAppTheme.spacing.xs,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(PAAppTheme.spacing.xxs))
-                    Text(
-                        text = "Add task",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
-        }
-
-        item(key = "planner_filter_strip") {
-            LazyRow(
-                state = filterRowState,
-                horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
-            ) {
-                item(key = "filter_all") {
-                    AllFilterChip(
-                        selected = uiState.filter is PlannerFilter.All,
-                        onClick = onSelectAllFilter,
-                    )
-                }
-                items(
-                    items = uiState.weekDays,
-                    key = { it.date.toString() },
-                ) { day ->
-                    DaySelectorChip(
-                        day = day,
-                        selected = uiState.filter is PlannerFilter.ByDate && uiState.filter.date == day.date,
-                        onClick = { onSelectDateFilter(day.date) },
-                    )
-                }
-            }
-        }
-
-        if (uiState.errorMessage != null) {
-            item(key = "planner_error") {
-                PAAppSurfaceCard {
-                    Text(
-                        text = uiState.errorMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        } else if (!uiState.isLoading && !uiState.hasTasksInCurrentView) {
-            item(key = "planner_empty_state") {
-                val emptyMessage = when (val filter = uiState.filter) {
-                    PlannerFilter.All -> "No tasks added yet. Tap Add task or + to create your first task."
-                    is PlannerFilter.ByDate -> {
-                        val label = TaskDateTimeUtils.formatDueDate(filter.date, uiState.referenceDate)
-                        "No tasks scheduled for $label."
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xxs),
+                    ) {
+                        Text(
+                            text = "PLANNER",
+                            style = MaterialTheme.typography.labelSmall.editorialEyebrow(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "Your schedule",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(PAAppTheme.spacing.sm))
+                    Button(
+                        onClick = { onAddTaskClick(defaultNewTaskDate) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                        contentPadding = PaddingValues(
+                            horizontal = PAAppTheme.spacing.md,
+                            vertical = PAAppTheme.spacing.xs,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(PAAppTheme.spacing.xxs))
+                        Text(
+                            text = "Add task",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                 }
-                PAAppEmptyStateCard(
-                    icon = Icons.AutoMirrored.Rounded.EventNote,
-                    title = "Your planner is clear",
-                    message = emptyMessage,
-                    iconContainerColor = PAAppTheme.colors.reminderContainer,
-                    iconTint = PAAppTheme.colors.onReminderContainer,
-                    actionLabel = "Add task",
-                    onActionClick = { onAddTaskClick(defaultNewTaskDate) },
-                )
             }
-        } else if (!uiState.isLoading) {
-            when (val filter = uiState.filter) {
-                PlannerFilter.All -> {
-                    taskSection(
-                        sectionKey = "today",
-                        title = "Today",
-                        tasks = uiState.todayTasks,
-                        referenceDate = uiState.referenceDate,
-                        referenceTime = uiState.referenceTime,
-                        onTaskClick = onTaskClick,
-                        onToggleTaskCompletion = onToggleTaskCompletion,
-                    )
-                    taskSection(
-                        sectionKey = "upcoming",
-                        title = "Upcoming",
-                        tasks = uiState.upcomingTasks,
-                        referenceDate = uiState.referenceDate,
-                        referenceTime = uiState.referenceTime,
-                        onTaskClick = onTaskClick,
-                        onToggleTaskCompletion = onToggleTaskCompletion,
-                    )
-                    taskSection(
-                        sectionKey = "completed",
-                        title = "Completed",
-                        tasks = uiState.completedTasks,
-                        referenceDate = uiState.referenceDate,
-                        referenceTime = uiState.referenceTime,
-                        onTaskClick = onTaskClick,
-                        onToggleTaskCompletion = onToggleTaskCompletion,
+
+            item(key = "planner_filter_strip") {
+                LazyRow(
+                    state = filterRowState,
+                    horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+                ) {
+                    item(key = "filter_all") {
+                        AllFilterChip(
+                            selected = uiState.filter is PlannerFilter.All,
+                            onClick = onSelectAllFilter,
+                        )
+                    }
+                    items(
+                        items = uiState.weekDays,
+                        key = { it.date.toString() },
+                    ) { day ->
+                        DaySelectorChip(
+                            day = day,
+                            selected = uiState.filter is PlannerFilter.ByDate && uiState.filter.date == day.date,
+                            onClick = { onSelectDateFilter(day.date) },
+                        )
+                    }
+                }
+            }
+
+            if (uiState.errorMessage != null) {
+                item(key = "planner_error") {
+                    PAAppSurfaceCard {
+                        Text(
+                            text = uiState.errorMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            } else if (!uiState.isLoading && !uiState.hasTasksInCurrentView) {
+                item(key = "planner_empty_state") {
+                    val emptyMessage = when (val filter = uiState.filter) {
+                        PlannerFilter.All -> "No tasks added yet. Tap Add task or + to create your first task."
+                        is PlannerFilter.ByDate -> {
+                            val label = TaskDateTimeUtils.formatDueDate(filter.date, uiState.referenceDate)
+                            "No tasks scheduled for $label."
+                        }
+                    }
+                    PAAppIllustratedEmptyState(
+                        illustration = { PlannerEmptyIllustration() },
+                        title = "Your planner is clear",
+                        message = emptyMessage,
+                        actionLabel = "Add task",
+                        onActionClick = { onAddTaskClick(defaultNewTaskDate) },
                     )
                 }
+            } else if (!uiState.isLoading) {
+                when (val filter = uiState.filter) {
+                    PlannerFilter.All -> {
+                        taskSection(
+                            sectionKey = "today",
+                            title = "Today",
+                            tasks = uiState.todayTasks,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onTaskClick = onTaskClick,
+                            onToggleTaskCompletion = onToggleTaskCompletion,
+                        )
+                        taskSection(
+                            sectionKey = "upcoming",
+                            title = "Upcoming",
+                            tasks = uiState.upcomingTasks,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onTaskClick = onTaskClick,
+                            onToggleTaskCompletion = onToggleTaskCompletion,
+                        )
+                        taskSection(
+                            sectionKey = "completed",
+                            title = "Completed",
+                            tasks = uiState.completedTasks,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onTaskClick = onTaskClick,
+                            onToggleTaskCompletion = onToggleTaskCompletion,
+                        )
+                    }
 
-                is PlannerFilter.ByDate -> {
-                    val dateLabel = TaskDateTimeUtils.formatDueDate(filter.date, uiState.referenceDate)
-                    taskSection(
-                        sectionKey = "date_active",
-                        title = dateLabel,
-                        tasks = uiState.filteredActiveTasks,
-                        referenceDate = uiState.referenceDate,
-                        referenceTime = uiState.referenceTime,
-                        onTaskClick = onTaskClick,
-                        onToggleTaskCompletion = onToggleTaskCompletion,
-                    )
-                    taskSection(
-                        sectionKey = "date_completed",
-                        title = "Completed",
-                        tasks = uiState.filteredCompletedTasks,
-                        referenceDate = uiState.referenceDate,
-                        referenceTime = uiState.referenceTime,
-                        onTaskClick = onTaskClick,
-                        onToggleTaskCompletion = onToggleTaskCompletion,
-                    )
+                    is PlannerFilter.ByDate -> {
+                        val dateLabel = TaskDateTimeUtils.formatDueDate(filter.date, uiState.referenceDate)
+                        taskSection(
+                            sectionKey = "date_active",
+                            title = dateLabel,
+                            tasks = uiState.filteredActiveTasks,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onTaskClick = onTaskClick,
+                            onToggleTaskCompletion = onToggleTaskCompletion,
+                        )
+                        taskSection(
+                            sectionKey = "date_completed",
+                            title = "Completed",
+                            tasks = uiState.filteredCompletedTasks,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onTaskClick = onTaskClick,
+                            onToggleTaskCompletion = onToggleTaskCompletion,
+                        )
+                    }
                 }
             }
         }

@@ -3,6 +3,8 @@ package `in`.prashant.paapp.core.data.repository
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.TaskDao
 import `in`.prashant.paapp.core.data.local.TaskEntity
+import `in`.prashant.paapp.core.data.model.UserProfile
+import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.feature.home.HomeViewModel
 import `in`.prashant.paapp.feature.planner.PlannerFilter
 import `in`.prashant.paapp.feature.planner.PlannerViewModel
@@ -57,16 +59,32 @@ class OfflineTaskRepositoryAndViewModelTest {
     }
 
     @Test
-    fun homeAndPlannerViewModels_reflectGroupingFilteringAndProgress() = runTest(testDispatcher) {
+    fun homeAndPlannerViewModels_reflectTasksAndPersonalisedProfile() = runTest(testDispatcher) {
         val dao = FakeTaskDao()
         val repository = OfflineTaskRepository(dao, fixedClock)
+        val profileRepo = FakeUserProfileRepository()
         val shellRepository = FoundationShellRepository()
         val today = LocalDate.now(fixedClock)
         val tomorrow = today.plusDays(1)
         val yesterday = today.minusDays(1)
 
-        val homeViewModel = HomeViewModel(repository, shellRepository, fixedClock)
+        val homeViewModel = HomeViewModel(repository, profileRepo, shellRepository, fixedClock)
         val plannerViewModel = PlannerViewModel(repository, shellRepository, fixedClock)
+
+        // Missing profile info still yields a clean greeting and defaults
+        val homeNoName = homeViewModel.uiState.first { !it.isLoading }
+        assertEquals("Good morning", homeNoName.greeting)
+
+        // Updating profile personalises greeting & step goal
+        profileRepo.saveProfile(
+            UserProfile(
+                preferredName = "Prashant",
+                dailyStepGoal = 8_000,
+                onboardingCompleted = true,
+            ),
+        )
+        val homeWithName = homeViewModel.uiState.first { it.greeting == "Good morning, Prashant" }
+        assertEquals(8_000, homeWithName.dailyStepGoal)
 
         val overdueId = repository.createTask(
             title = "Overdue item",
@@ -92,7 +110,6 @@ class OfflineTaskRepositoryAndViewModelTest {
         assertEquals(listOf("Tomorrow prep"), plannerAll.upcomingTasks.map { it.title })
         assertTrue(plannerAll.completedTasks.isEmpty())
 
-        // Toggle completion and reopen
         plannerViewModel.toggleTaskCompletion(plannerAll.todayTasks.first { it.id == todayId })
         advanceUntilIdle()
 
@@ -103,19 +120,32 @@ class OfflineTaskRepositoryAndViewModelTest {
         val plannerAfterComplete = plannerViewModel.uiState.first { it.completedTasks.size == 1 }
         assertEquals(listOf("Morning plan"), plannerAfterComplete.completedTasks.map { it.title })
 
-        // Reopen completed task
         plannerViewModel.toggleTaskCompletion(plannerAfterComplete.completedTasks.first())
         advanceUntilIdle()
         val homeReopened = homeViewModel.uiState.first { it.todayProgressFraction == 0f }
         assertEquals("0 of 2 tasks completed today", homeReopened.todayProgressLabel)
 
-        // Filter by specific date
         plannerViewModel.selectDateFilter(tomorrow)
         val plannerFiltered = plannerViewModel.uiState.first { it.filter is PlannerFilter.ByDate }
         assertEquals(listOf("Tomorrow prep"), plannerFiltered.filteredActiveTasks.map { it.title })
 
-        // Clean check on overdue id reference
         assertTrue(overdueId > 0L && secondTodayId > 0L)
+    }
+
+    private class FakeUserProfileRepository : UserProfileRepository {
+        private val flow = MutableStateFlow(UserProfile())
+        override val userProfile: Flow<UserProfile> = flow
+        override suspend fun saveProfile(profile: UserProfile) {
+            flow.value = profile
+        }
+
+        override suspend fun updateProfile(transform: (UserProfile) -> UserProfile) {
+            flow.value = transform(flow.value)
+        }
+
+        override suspend fun clearProfileData(keepOnboardingCompleted: Boolean) {
+            flow.value = UserProfile(onboardingCompleted = keepOnboardingCompleted)
+        }
     }
 
     private class FakeTaskDao : TaskDao {

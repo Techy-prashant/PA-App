@@ -56,6 +56,6 @@ Illustrations must **earn their space** and serve a clear UX purpose:
 
 ## 5. Technical Asset Guidelines (Android)
 
-- **Format:** Export as clean **Android Vector Drawables (`.xml`)** via SVG import (`Vector Asset Studio`) so artwork scales crisply across all screen densities (`mdpi` to `xxxhdpi`) with minimal APK size.
-- **Optional Motion:** If subtle motion is added later (e.g., gentle bell shake on onboarding), use lightweight **Compose `Canvas` / `AnimatedVectorDrawable`** or **Lottie** only after justifying the dependency.
+- **Format & Ownership:** Original **Jetpack Compose `Canvas` thick-stroke vector illustrations** ("Pip & Time" character and time-keeping motif family in `core/design/Illustrations.kt`) plus native Android Vector Drawables (`.xml`) where needed. Zero third-party or copyright-encumbered stock assets; 100% owned by PA-App.
+- **Signature Navigation Icons:** Multi-part Compose `Canvas` animated icons in `core/navigation/SignatureBottomBar.kt` driven by `updateTransition` and spring physics, respecting system `ANIMATOR_DURATION_SCALE` reduced motion.
 - **Accessibility:** Mark purely decorative illustrations with `contentDescription = null` so TalkBack focuses on the accompanying heading and action button.

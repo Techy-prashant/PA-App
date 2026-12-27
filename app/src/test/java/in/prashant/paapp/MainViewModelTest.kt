@@ -1,7 +1,9 @@
 package `in`.prashant.paapp
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesRepository
+import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.design.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -13,6 +15,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -38,24 +42,38 @@ class MainViewModelTest {
     }
 
     @Test
-    fun themeState_emitsLoadingThenRestoredThemeAndPersistsUpdates() = runTest(testDispatcher) {
-        val prefsFile = File(tempFolder.newFolder("vm_prefs"), "vm_test.preferences_pb")
-        val dataStore = PreferenceDataStoreFactory.create(
+    fun launchState_emitsLoadingThenReadyWithThemeAndOnboardingState() = runTest(testDispatcher) {
+        val dir = tempFolder.newFolder("vm_prefs")
+        val themeDs = PreferenceDataStoreFactory.create(
             scope = backgroundScope,
-            produceFile = { prefsFile },
+            produceFile = { File(dir, "theme.preferences_pb") },
         )
-        val repository = DataStoreUserPreferencesRepository(dataStore)
-        repository.setThemeMode(ThemeMode.DARK)
+        val profileDs = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { File(dir, "profile.preferences_pb") },
+        )
+        val prefsRepo = DataStoreUserPreferencesRepository(themeDs)
+        val profileRepo = DataStoreUserProfileRepository(profileDs)
+        prefsRepo.setThemeMode(ThemeMode.DARK)
 
-        val viewModel = MainViewModel(repository)
+        val viewModel = MainViewModel(prefsRepo, profileRepo)
         assertEquals(AppThemeUiState.Loading, viewModel.themeState.value)
 
-        val ready = viewModel.themeState.first { it is AppThemeUiState.Ready }
-        assertEquals(AppThemeUiState.Ready(ThemeMode.DARK), ready)
+        val readyFirstLaunch = viewModel.themeState.first { it is AppThemeUiState.Ready } as AppThemeUiState.Ready
+        assertEquals(ThemeMode.DARK, readyFirstLaunch.themeMode)
+        assertTrue(readyFirstLaunch.showOnboarding)
+
+        profileRepo.saveProfile(UserProfile(preferredName = "Prashant", onboardingCompleted = true))
+        advanceUntilIdle()
+
+        val afterOnboarding = viewModel.themeState.first {
+            it is AppThemeUiState.Ready && !it.showOnboarding
+        } as AppThemeUiState.Ready
+        assertFalse(afterOnboarding.showOnboarding)
+        assertEquals("Prashant", afterOnboarding.userProfile.preferredName)
 
         viewModel.setThemeMode(ThemeMode.LIGHT)
         advanceUntilIdle()
-        assertEquals(AppThemeUiState.Ready(ThemeMode.LIGHT), viewModel.themeState.value)
-        assertEquals(ThemeMode.LIGHT, repository.themeMode.first())
+        assertEquals(ThemeMode.LIGHT, prefsRepo.themeMode.first())
     }
 }

@@ -10,9 +10,9 @@ val WarmIvory = Color(0xFFFFFDF8)
 val WarmSand = Color(0xFFF1EDE2)
 val WarmBorderLight = Color(0xFFDDD8CA)
 
-val WarmObsidian = Color(0xFF161614)
-val WarmCharcoalSurface = Color(0xFF20201D)
-val WarmCharcoalContainer = Color(0xFF2B2A26)
+val WarmObsidian = Color(0xFF151412)
+val WarmCharcoalSurface = Color(0xFF201F1C)
+val WarmCharcoalContainer = Color(0xFF2A2925)
 val WarmBorderDark = Color(0xFF3A3832)
 
 val InkPrimaryLight = Color(0xFF1B1C1E)
@@ -26,7 +26,7 @@ val PeriwinkleSoftLight = Color(0xFFECEEFE)
 val PeriwinkleSoftDark = Color(0xFF292B45)
 
 val Lime = Color(0xFFD8F16A)
-val LimeSoftDark = Color(0xFF333B1A)
+val LimeMutedDark = Color(0xFFC8E25A)
 
 val TealLight = Color(0xFF247E78)
 val TealDark = Color(0xFF4DB6AE)
@@ -56,6 +56,11 @@ data class PAAppExtendedColors(
     val cardSurface: Color,
     val subtleSurface: Color,
     val borderSubtle: Color,
+    val canvasDot: Color,
+    val canvasOrganicWash: Color,
+    val illustrationInk: Color,
+    val heroBanner: Color,
+    val onHeroBanner: Color,
 )
 
 val LightExtendedColors = PAAppExtendedColors(
@@ -72,10 +77,15 @@ val LightExtendedColors = PAAppExtendedColors(
     cardSurface = WarmIvory,
     subtleSurface = WarmSand,
     borderSubtle = WarmBorderLight,
+    canvasDot = Color(0xFFE0DACB),
+    canvasOrganicWash = Color(0xFFEDE8D9),
+    illustrationInk = InkPrimaryLight,
+    heroBanner = Color(0xFF22243A),
+    onHeroBanner = Color(0xFFF8F5EC),
 )
 
 val DarkExtendedColors = PAAppExtendedColors(
-    highlight = Lime,
+    highlight = LimeMutedDark,
     onHighlight = InkPrimaryLight,
     alarmAccent = TangerineDark,
     onAlarmAccent = Color(0xFF2E0D04),
@@ -88,6 +98,11 @@ val DarkExtendedColors = PAAppExtendedColors(
     cardSurface = WarmCharcoalSurface,
     subtleSurface = WarmCharcoalContainer,
     borderSubtle = WarmBorderDark,
+    canvasDot = Color(0xFF2C2B26),
+    canvasOrganicWash = Color(0xFF1E1D19),
+    illustrationInk = InkPrimaryLight,
+    heroBanner = Color(0xFF25263D),
+    onHeroBanner = Color(0xFFF4F1E8),
 )
 
 val LocalPAAppColors = staticCompositionLocalOf { LightExtendedColors }

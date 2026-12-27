@@ -5,15 +5,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -24,8 +28,11 @@ import `in`.prashant.paapp.AppThemeUiState
 import `in`.prashant.paapp.MainViewModel
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.PAAppDatabase
+import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesRepository
 import `in`.prashant.paapp.core.data.preferences.UserPreferencesRepository
+import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
+import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -65,18 +72,27 @@ class PAAppShellNavigationTest {
             .allowMainThreadQueries()
             .build()
         dataStoreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val prefsFile = File(tempFolder.newFolder("nav_prefs"), "nav_test.preferences_pb")
-        val dataStore = PreferenceDataStoreFactory.create(
+        val dir = tempFolder.newFolder("nav_prefs")
+        val themeDs = PreferenceDataStoreFactory.create(
             scope = dataStoreScope,
-            produceFile = { prefsFile },
+            produceFile = { File(dir, "theme.preferences_pb") },
         )
-        val prefsRepo = DataStoreUserPreferencesRepository(dataStore)
+        val profileDs = PreferenceDataStoreFactory.create(
+            scope = dataStoreScope,
+            produceFile = { File(dir, "profile.preferences_pb") },
+        )
+        val prefsRepo = DataStoreUserPreferencesRepository(themeDs)
+        val profileRepo = DataStoreUserProfileRepository(profileDs)
+        runBlocking {
+            profileRepo.saveProfile(UserProfile(preferredName = "Prashant", onboardingCompleted = true))
+        }
         val taskRepo = OfflineTaskRepository(database.taskDao())
         val shellRepo = FoundationShellRepository()
 
         testContainer = object : AppContainer {
             override val taskRepository: TaskRepository = taskRepo
             override val userPreferencesRepository: UserPreferencesRepository = prefsRepo
+            override val userProfileRepository: UserProfileRepository = profileRepo
             override val foundationShellRepository: FoundationShellRepository = shellRepo
         }
     }
@@ -88,21 +104,25 @@ class PAAppShellNavigationTest {
     }
 
     private fun navTab(label: String) =
-        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(label)
+        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasContentDescription(label)
 
     @Test
-    fun navigationTabsAndQuickCreateTaskFlow_createEditCompleteAndDeleteTask() {
+    fun signatureIconBottomNav_andTaskFlow_workCorrectly() {
         composeRule.setContent {
             PAAppTheme(themeMode = ThemeMode.LIGHT) {
                 PAAppShell(
                     appContainer = testContainer,
                     currentThemeMode = ThemeMode.LIGHT,
                     onThemeModeSelected = {},
+                    onReplayOnboarding = {},
                 )
             }
         }
 
-        // Initial Home state
+        // Exactly 3 icon-first tabs with proper Role.Tab semantics
+        composeRule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertCountEquals(3)
+
         composeRule.onNode(navTab("Home")).assertIsSelected()
         composeRule.onNodeWithText("No tasks scheduled for today").assertIsDisplayed()
 
@@ -118,8 +138,14 @@ class PAAppShellNavigationTest {
         composeRule.onNode(hasText("New task") and isHeading()).assertIsDisplayed()
 
         // Blank title validation
-        composeRule.onNodeWithText("Save task").performClick()
-        composeRule.onNodeWithText("Please enter a task title.").assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Save task").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Please enter a task title.")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.onNodeWithText("Please enter a task title.").performScrollTo().assertIsDisplayed()
 
         // Save valid task
         composeRule.onNodeWithText("Task title").performTextInput("Buy groceries")
@@ -135,7 +161,7 @@ class PAAppShellNavigationTest {
         // Complete task from Home and verify progress updates
         composeRule.onNodeWithContentDescription("Mark Buy groceries completed").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("1 of 1 tasks completed today").assertIsDisplayed()
+        composeRule.onNodeWithText("All 1 tasks completed today").assertIsDisplayed()
 
         // Open task in Planner to edit and delete with confirmation
         composeRule.onNode(navTab("Planner")).performClick()
@@ -158,22 +184,26 @@ class PAAppShellNavigationTest {
         // Activity tab still works cleanly
         composeRule.onNode(navTab("Activity")).performClick()
         composeRule.onNode(navTab("Activity")).assertIsSelected()
-        composeRule.onNodeWithText("No recorded activity").assertIsDisplayed()
+        composeRule.onNodeWithText("No recorded activity").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun profileSettingsSheet_persistsThemeSelectionInDataStore() {
-        val viewModel = MainViewModel(testContainer.userPreferencesRepository)
+    fun profileSettingsSheet_persistsThemeAndProfileEdits() {
+        val viewModel = MainViewModel(
+            testContainer.userPreferencesRepository,
+            testContainer.userProfileRepository,
+        )
 
         composeRule.setContent {
             val state by viewModel.themeState.collectAsStateWithLifecycle()
             if (state is AppThemeUiState.Ready) {
-                val mode = (state as AppThemeUiState.Ready).themeMode
-                PAAppTheme(themeMode = mode) {
+                val ready = state as AppThemeUiState.Ready
+                PAAppTheme(themeMode = ready.themeMode) {
                     PAAppShell(
                         appContainer = testContainer,
-                        currentThemeMode = mode,
+                        currentThemeMode = ready.themeMode,
                         onThemeModeSelected = viewModel::setThemeMode,
+                        onReplayOnboarding = {},
                     )
                 }
             }

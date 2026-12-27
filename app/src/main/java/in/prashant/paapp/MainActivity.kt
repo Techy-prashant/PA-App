@@ -6,15 +6,24 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.navigation.PAAppShell
+import `in`.prashant.paapp.feature.onboarding.OnboardingScreen
+import `in`.prashant.paapp.feature.onboarding.OnboardingViewModel
 
 class MainActivity : ComponentActivity() {
 
     private val mainViewModel: MainViewModel by viewModels {
         val appContainer = (application as PAApp).appContainer
-        MainViewModel.provideFactory(appContainer.userPreferencesRepository)
+        MainViewModel.provideFactory(
+            userPreferencesRepository = appContainer.userPreferencesRepository,
+            userProfileRepository = appContainer.userProfileRepository,
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,18 +34,76 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeState by mainViewModel.themeState.collectAsStateWithLifecycle()
+            var holdForCelebration by rememberSaveable { mutableStateOf(false) }
+            var isReplayingOnboarding by rememberSaveable { mutableStateOf(false) }
 
             when (val currentState = themeState) {
                 AppThemeUiState.Loading -> {
-                    // Wait for persisted DataStore theme before composing the UI to avoid theme flicker.
+                    // Wait for persisted DataStore theme and onboarding status before composing.
                 }
                 is AppThemeUiState.Ready -> {
                     PAAppTheme(themeMode = currentState.themeMode) {
-                        PAAppShell(
-                            appContainer = appContainer,
-                            currentThemeMode = currentState.themeMode,
-                            onThemeModeSelected = mainViewModel::setThemeMode,
+                        val showOnboarding = currentState.showOnboarding ||
+                            holdForCelebration ||
+                            isReplayingOnboarding
+
+                        val onboardingViewModel: OnboardingViewModel = viewModel(
+                            factory = OnboardingViewModel.provideFactory(
+                                userProfileRepository = appContainer.userProfileRepository,
+                            ),
                         )
+
+                        if (showOnboarding) {
+                            val onboardingState by onboardingViewModel.uiState.collectAsStateWithLifecycle()
+
+                            OnboardingScreen(
+                                uiState = onboardingState,
+                                onNameChanged = onboardingViewModel::onNameChanged,
+                                onAvatarSelected = onboardingViewModel::onAvatarSelected,
+                                onAgeChanged = onboardingViewModel::onAgeChanged,
+                                onHeightChanged = onboardingViewModel::onHeightChanged,
+                                onWeightChanged = onboardingViewModel::onWeightChanged,
+                                onMeasurementSelected = onboardingViewModel::onMeasurementSystemSelected,
+                                onStepGoalSelected = onboardingViewModel::onDailyStepGoalSelected,
+                                onWakeTimeSelected = onboardingViewModel::onWakeUpTimeSelected,
+                                onSleepTimeSelected = onboardingViewModel::onSleepTimeSelected,
+                                onWorkStartSelected = onboardingViewModel::onWorkStartTimeSelected,
+                                onWorkEndSelected = onboardingViewModel::onWorkEndTimeSelected,
+                                onToggleActiveDay = onboardingViewModel::toggleActiveDay,
+                                onBreakMinutesSelected = onboardingViewModel::onBreakFrequencySelected,
+                                onToggleGoal = onboardingViewModel::toggleGoal,
+                                onToggleActivityPreference = onboardingViewModel::toggleActivityPreference,
+                                onNotificationsStatusChanged = onboardingViewModel::setNotificationsGranted,
+                                onActivityStatusChanged = onboardingViewModel::setActivityTrackingGranted,
+                                onRouteTrackingChanged = onboardingViewModel::setRouteTrackingEnabled,
+                                onExactAlarmsStatusChanged = onboardingViewModel::setExactAlarmsEnabled,
+                                onPreviousClick = onboardingViewModel::previousStep,
+                                onNextClick = {
+                                    onboardingViewModel.nextStep(
+                                        onCompletedSaved = { holdForCelebration = true },
+                                    )
+                                },
+                                onSkipClick = {
+                                    onboardingViewModel.skipCurrentStep(
+                                        onCompletedSaved = { holdForCelebration = true },
+                                    )
+                                },
+                                onFinishToHomeClick = {
+                                    holdForCelebration = false
+                                    isReplayingOnboarding = false
+                                },
+                            )
+                        } else {
+                            PAAppShell(
+                                appContainer = appContainer,
+                                currentThemeMode = currentState.themeMode,
+                                onThemeModeSelected = mainViewModel::setThemeMode,
+                                onReplayOnboarding = {
+                                    onboardingViewModel.resetForReplay(currentState.userProfile)
+                                    isReplayingOnboarding = true
+                                },
+                            )
+                        }
                     }
                 }
             }

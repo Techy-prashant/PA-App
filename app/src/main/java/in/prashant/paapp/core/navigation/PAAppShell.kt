@@ -10,27 +10,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -47,8 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -61,7 +51,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import `in`.prashant.paapp.R
 import `in`.prashant.paapp.core.common.QuickCreateOption
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -83,11 +72,16 @@ fun PAAppShell(
     appContainer: AppContainer,
     currentThemeMode: ThemeMode,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    onReplayOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    val selectedTopLevel = TopLevelDestination.entries.firstOrNull { dest ->
+        currentDestination?.hierarchy?.any { it.route == dest.route } == true
+    } ?: TopLevelDestination.HOME
+
     var showCreateSheet by rememberSaveable { mutableStateOf(false) }
     var showTaskEditor by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -96,6 +90,7 @@ fun PAAppShell(
     val homeViewModel: HomeViewModel = viewModel(
         factory = HomeViewModel.provideFactory(
             taskRepository = appContainer.taskRepository,
+            userProfileRepository = appContainer.userProfileRepository,
             shellRepository = appContainer.foundationShellRepository,
         ),
     )
@@ -108,6 +103,7 @@ fun PAAppShell(
     val activityViewModel: ActivityViewModel = viewModel(
         factory = ActivityViewModel.provideFactory(
             shellRepository = appContainer.foundationShellRepository,
+            userProfileRepository = appContainer.userProfileRepository,
         ),
     )
     val taskEditorViewModel: TaskEditorViewModel = viewModel(
@@ -122,41 +118,21 @@ fun PAAppShell(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            PAAppBottomBar(
+            SignatureBottomDock(
                 destinations = TopLevelDestination.entries,
-                isSelected = { destination ->
-                    currentDestination?.hierarchy?.any { it.route == destination.route } == true
-                },
+                selectedDestination = selectedTopLevel,
                 onNavigate = { destination ->
                     navController.navigateToTopLevel(destination)
                 },
+                onQuickCreateClick = { showCreateSheet = true },
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showCreateSheet = true },
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 2.dp,
-                    pressedElevation = 4.dp,
-                ),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.fab_quick_create_description),
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        },
     ) { innerPadding ->
+        val bottomClearance = innerPadding.calculateBottomPadding()
         NavHost(
             navController = navController,
             startDestination = TopLevelDestination.HOME.route,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             composable(TopLevelDestination.HOME.route) {
                 val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
@@ -164,6 +140,9 @@ fun PAAppShell(
                     uiState = homeUiState,
                     currentThemeMode = currentThemeMode,
                     onThemeModeSelected = onThemeModeSelected,
+                    onSaveProfileEdits = homeViewModel::updateProfile,
+                    onReplayOnboarding = onReplayOnboarding,
+                    onDeleteProfileData = homeViewModel::deleteProfileData,
                     onToggleTaskCompletion = homeViewModel::toggleTaskCompletion,
                     onTaskClick = { task ->
                         taskEditorViewModel.startEdit(task)
@@ -175,6 +154,7 @@ fun PAAppShell(
                     onNavigateToActivity = {
                         navController.navigateToTopLevel(TopLevelDestination.ACTIVITY)
                     },
+                    bottomContentPadding = bottomClearance,
                 )
             }
             composable(TopLevelDestination.PLANNER.route) {
@@ -192,6 +172,7 @@ fun PAAppShell(
                         showTaskEditor = true
                     },
                     onToggleTaskCompletion = plannerViewModel::toggleTaskCompletion,
+                    bottomContentPadding = bottomClearance,
                 )
             }
             composable(TopLevelDestination.ACTIVITY.route) {
@@ -200,6 +181,7 @@ fun PAAppShell(
                     uiState = activityUiState,
                     onHistoryDateSelected = activityViewModel::selectHistoryDate,
                     onQuickCreateClick = { showCreateSheet = true },
+                    bottomContentPadding = bottomClearance,
                 )
             }
         }
@@ -266,53 +248,6 @@ fun NavHostController.navigateToTopLevel(destination: TopLevelDestination) {
 }
 
 @Composable
-private fun PAAppBottomBar(
-    destinations: List<TopLevelDestination>,
-    isSelected: (TopLevelDestination) -> Boolean,
-    onNavigate: (TopLevelDestination) -> Unit,
-) {
-    Surface(
-        color = PAAppTheme.colors.cardSurface,
-        border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        NavigationBar(
-            modifier = Modifier.navigationBarsPadding(),
-            containerColor = Color.Transparent,
-            tonalElevation = 0.dp,
-        ) {
-            destinations.forEach { destination ->
-                val selected = isSelected(destination)
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { onNavigate(destination) },
-                    icon = {
-                        Icon(
-                            imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-                            contentDescription = destination.label,
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = destination.label,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun QuickCreateSheetContent(
     onOptionSelected: (QuickCreateOption) -> Unit,
 ) {
@@ -337,7 +272,7 @@ private fun QuickCreateSheetContent(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(modifier = Modifier.height(PAAppTheme.spacing.xxs))
+        Spacer(modifier = Modifier.size(PAAppTheme.spacing.xxs))
 
         QuickCreateOption.entries.forEach { option ->
             QuickCreateOptionRow(
