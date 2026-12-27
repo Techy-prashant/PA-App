@@ -6,10 +6,11 @@ A native Android personal time, productivity and activity companion.
 
 ## Product areas
 
-- **Home:** daily steps/activity overview and the next upcoming task, reminder or alarm.
-- **Add:** create tasks, gentle reminders, recurring schedules and focus alarms.
-- **Folders:** browse daily records, activity history and summaries.
-- **Settings:** profile, themes, permissions, privacy and data retention.
+- **Home:** daily overview — today's progress, steps and distance, daily goals, upcoming reminders and alarms, and profile/settings access.
+- **Planner:** time management — timetable, tasks and assignments, deadlines, gentle reminders, dedicated alarms, and recurring activities.
+- **Activity:** physical movement and history — walking, running, travel activity, steps, distance, date-organised activity records, route history, and progress summaries.
+- **Floating `+` Action:** quick creation for tasks, reminders, alarms, and activities.
+- **Settings:** profile, themes, permissions, privacy and data retention (accessible from Home).
 
 The app is designed to work locally by default. Cloud sync and assistant/MCP integrations are not assumed for the first release.
 
@@ -24,7 +25,13 @@ Proposed stack:
 - DataStore
 - Android platform APIs for notifications, alarms, sensors and location
 
-Exact versions, package name and minimum Android version must be confirmed during environment setup.
+Confirmed baseline:
+- Application ID: `in.prashant.paapp`
+- Display Name: `PA-App`
+- Minimum SDK: API 26
+- Font: Manrope
+- Themes: Light, Dark, and System
+- DI (initial): `AppContainer`
 
 ## Repository structure
 

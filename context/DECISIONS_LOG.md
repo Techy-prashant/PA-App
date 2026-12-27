@@ -1,4 +1,4 @@
-# Decisions Log — Timetable Tracker
+# Decisions Log — PA-App
 
 > **Rule:** Record every significant product, design, and engineering decision here with date, rationale, and status. Never silently change an approved decision without updating this log.
 
@@ -9,41 +9,54 @@
 ### DEC-001 — Native Android Stack (Kotlin + Jetpack Compose + Material 3)
 - **Date:** 2026-12-27
 - **Status:** Approved
-- **Decision:** Build Timetable Tracker as a 100% native Android application using Kotlin, Jetpack Compose, Material 3, and Gradle Kotlin DSL. Strictly forbid WebView-based UI.
-- **Rationale:** Reliable background alarms, exact scheduling, system notification integration, and fluid tactile micro-interactions require native Android APIs and Compose rendering.
+- **Decision:** Build PA-App as a 100% native Android application using Kotlin, Jetpack Compose, Material 3, and Gradle Kotlin DSL. Strictly forbid WebView-based UI.
+- **Rationale:** Reliable background alarms, exact scheduling, system notification integration, and tactile micro-interactions require native Android APIs and Compose rendering.
 
 ### DEC-002 — Initial Brand Colour Palette & Design Philosophy
 - **Date:** 2026-12-27
 - **Status:** Approved
-- **Decision:** Adopt Warm Cream (`#F8F5EC`), Lime (`#D8F16A`), Periwinkle (`#777DE8`), Tangerine (`#F16A43`), Teal (`#247E78`), and Supporting Coral (`#C64E49`) with clear semantic roles rather than uniform multi-colour usage.
-- **Rationale:** Balances Apple-like clean usability with warm, friendly productivity energy inspired by the Brainy Pop visual reference.
+- **Decision:** Adopt Warm Cream (`#F8F5EC`), Lime (`#D8F16A`), Periwinkle (`#777DE8`), Tangerine (`#F16A43`), Teal (`#247E78`), and Supporting Coral (`#C64E49`) with clear semantic roles across Light, Dark, and System themes.
+- **Rationale:** Balances clean usability with warm, friendly productivity energy inspired by the Brainy Pop visual reference.
 
 ### DEC-003 — Offline-First Local Persistence (Room + DataStore)
 - **Date:** 2026-12-27
 - **Status:** Approved (v1)
-- **Decision:** Store all timetable activities, routines, and preferences locally on-device using Room and Jetpack DataStore; exclude cloud sync and user accounts from v1.
+- **Decision:** Store user schedules, activities, and preferences locally on-device (Room + DataStore when persistence phases begin); exclude cloud sync and user accounts from v1.
 - **Rationale:** Keeps v1 focused, fast, private, and reliable without backend/auth complexity.
 
-### DEC-004 — Android Studio Project Creation Deferred to Interactive Wizard / Owner Approval
+### DEC-004 — Android Project Generation via Verified Gradle Wrapper Matching Android Studio 2026.2
 - **Date:** 2026-12-27
-- **Status:** Pending Owner Action
-- **Decision:** Do not hand-craft partial Gradle/Android boilerplate before the owner confirms Application ID, `minSdk`, and generates the project via Android Studio `2026.2`.
-- **Rationale:** Generating the project with Android Studio's Compose wizard ensures a valid Gradle wrapper, AGP/Kotlin version alignment, and clean `.idea` integration.
+- **Status:** Approved / Implemented
+- **Decision:** Generated the native Android Gradle Kotlin DSL project and Gradle 9.6.0 wrapper via CLI rather than the interactive Android Studio GUI wizard (which cannot be driven headlessly from an automated terminal), aligning with Android Studio 2026.2's bundled toolchain (`AGP 9.5.3`, `Gradle 9.6.0`, `Compose BOM 2026.09.00`).
+- **Rationale:** Preserves the existing repository and `context/` history cleanly while producing a standard, Android-Studio-compatible project verified by `./gradlew assembleDebug`.
+
+### DEC-005 — Authoritative Product Identity, Package Name, SDK Targets & DI
+- **Date:** 2026-12-27
+- **Status:** Approved
+- **Decision:**
+  - Display name: **PA-App**
+  - Application ID / Namespace: `in.prashant.paapp`
+  - `minSdk`: **26** (Android 8.0)
+  - `compileSdk`: **37**; `targetSdk`: **37**
+  - Primary Font: **Manrope** (static TTFs bundled in `res/font/`)
+  - Themes: **Light, Dark, and System**
+  - Initial DI: Manual **`AppContainer`**
+- **Rationale:** Explicit product-owner decisions resolving initial Phase 0 open questions.
+
+### DEC-006 — Approved Primary Navigation Model
+- **Date:** 2026-12-27
+- **Status:** Approved
+- **Decision:** Primary bottom navigation contains **exactly three destinations**: **Home**, **Planner**, and **Activity**, plus a global floating **`+`** quick-creation action. Settings is accessed from Home; historical records are organised by date inside Activity. Neither `Settings` nor `Folders` is a bottom navigation tab.
+- **Rationale:** Explicit product-owner override resolving earlier `Home / Add / Folders` vs `Today / Timetable` documentation conflicts.
 
 ---
 
-## Open / Unresolved Decisions (Awaiting Owner Approval)
+## Remaining Open Decisions (Deferred to Future Phases)
 
-| ID | Category | Question | Options |
+| ID | Category | Question | Notes |
 |---|---|---|---|
-| **PROD-01** | Product | Application ID / Package Name | `com.vyanq.timetabletracker` vs `com.timetabletracker.app` |
-| **PROD-02** | Platform | `minSdk` Version | API 26 (Android 8.0) vs API 28 (Android 9.0) vs API 29 (Android 10) |
-| **PROD-03** | Product | App Display Name | Confirm **Timetable Tracker** (while repo folder is `Vyanq-App`) |
-| **BRAND-01** | Design | Primary Font Family | **Manrope** vs **Plus Jakarta Sans** |
-| **DS-01** | Design | Dark Mode in v1 | Light-only (Warm Cream) for v1 vs include Dark Mode in v1 |
-| **SCOPE-01** | Product | Overlapping Activities | Allow with soft warning vs block overlaps |
-| **SCOPE-02** | Product | Alarm Audio & Snooze | System default alarm tone vs bundled custom tones |
-| **SCOPE-03** | Engineering | Exact Alarm Permission | `SCHEDULE_EXACT_ALARM` vs `USE_EXACT_ALARM` |
-| **TECH-01** | Engineering | Dependency Injection | Manual `AppContainer` vs **Hilt** |
-| **TECH-02** | Engineering | SDK Versions | `compileSdk` / `targetSdk` (e.g., 36 or 37) |
-| **TECH-03** | Engineering | Alarm Ringing UX | High-priority notification vs Full-screen lockscreen alarm UI |
+| **SCOPE-01** | Product | Overlapping tasks/timetable policy | Warn softly vs block overlaps (Phase 02) |
+| **SCOPE-02** | Product | Alarm audio & snooze customisation | System default vs bundled tones (Phase 03) |
+| **SCOPE-03** | Engineering | Exact alarm & full-screen intent policy | `SCHEDULE_EXACT_ALARM` / fallback behaviour (Phase 03) |
+| **SCOPE-04** | Product | Retention period semantics & export format | Retention window vs aggregation view (Phase 04) |
+| **SCOPE-05** | Engineering | Map provider & Health Connect scope | Provider selection, licensing, offline expectations (Phase 04) |

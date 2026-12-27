@@ -1,4 +1,4 @@
-# Brand Identity — Timetable Tracker
+# Brand Identity — PA-App
 
 > **Primary Visual Reference:** [Brainy Pop — AI Learning App UI/UX Case Study (Behance)](https://www.behance.net/gallery/255368279/Brainy-Pop-AI-Learning-App-UIUX-Case-Study/modules/1487391359)  
 > *Use as design inspiration for visual storytelling, colour relationships, rounded card craft, and playful warmth — never as an asset source or template to copy.*
@@ -7,7 +7,7 @@
 
 ## 1. Brand Personality
 
-Timetable Tracker should feel like a **thoughtful, encouraging personal planner** — combining:
+PA-App should feel like a **thoughtful, encouraging personal time and activity companion** — combining:
 
 1. **Minimal, clean, Apple-like usability** (clarity, generous whitespace, crisp hierarchy, zero clutter).
 2. **A playful, illustrated visual identity** (warm, expressive, tactile cards and purposeful spot illustrations).
@@ -35,13 +35,13 @@ Timetable Tracker should feel like a **thoughtful, encouraging personal planner*
 ### Neutral Supporting Tones (Derived for Readability)
 - **Primary Ink (Warm Charcoal):** High-contrast dark neutral (e.g., `#1B1C1E` or `#1F1E1B`) instead of harsh pure `#000000` for body copy and headings.
 - **Secondary Ink (Muted Slate/Stone):** Subdued neutral for timestamps, durations, and helper text.
-- **Elevated Card Surface:** Pure crisp white (`#FFFFFF`) or soft warm ivory (`#FFFDF7`) sitting cleanly on Warm Cream `#F8F5EC` with subtle warm borders.
+- **Themes:** Support **Light** (Warm Cream `#F8F5EC`), **Dark** (warm charcoal/espresso surfaces that preserve brand warmth and contrast), and **System** theme following Android settings.
 
 ---
 
 ## 3. Typography Direction
 
-- **Primary Font Family:** **Manrope** or **Plus Jakarta Sans** *(final selection pending owner approval — see `DECISIONS_LOG.md`)*.
+- **Primary Font Family:** **Manrope** *(approved for PA-App; bundled as static font resources in `res/font/`)*.
 - **Why these typefaces:** Both offer geometric warmth, clean open counters, high legibility at small mobile sizes, and strong numeric clarity for time-based schedules.
 - **Numeric Precision:** Timestamps, durations, and countdowns should use tabular numerals (`tnum`) where supported so vertical time columns align cleanly.
 

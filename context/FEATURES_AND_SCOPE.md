@@ -14,12 +14,13 @@
 
 | Area | Scope | Priority |
 |---|---|---|
-| Home | Daily overview, activity summary, next item | P0 |
-| Add | Create task, reminder or alarm | P0 |
-| Folders | Daily history and date browsing | P0 |
-| Settings | Profile, theme, permissions, retention | P0 |
+| Home | Daily overview, steps/distance, daily goals, upcoming reminders/alarms, Settings entry | P0 |
+| Planner | Timetable, tasks, deadlines, gentle reminders, dedicated alarms, recurring activities | P0 |
+| Activity | Walking/running/travel tracking, steps/distance, date-organised history, routes, streaks | P0 |
+| Floating `+` | Quick creation menu (task, reminder, alarm, activity) | P0 |
+| Settings | Profile, Light/Dark/System themes, permissions, retention (reached from Home) | P0 |
 
-Exactly three primary bottom navigation destinations: Home, Add and Folders.
+Exactly three primary bottom navigation destinations: **Home**, **Planner**, and **Activity**. No `Settings` or `Folders` tab.
 
 ## 3. Tasks and reminders
 
@@ -124,11 +125,11 @@ Exactly three primary bottom navigation destinations: Home, Add and Folders.
 - The user can delete an individual session and its route.
 - No location tracking occurs after the user stops a session, except any clearly disclosed platform cleanup.
 
-## 6. Folders and daily history
+## 6. Activity history by date (inside Activity)
 
 ### Confirmed requirements
 
-- Group a user's activity by date.
+- Organise historical records by date inside **Activity**.
 - Open a date and review its tasks, reminders, alarms and activity.
 - Daily streak concept.
 - Monthly and yearly wrap/summary.

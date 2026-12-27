@@ -1,16 +1,17 @@
 # Technical Architecture
 
-> Status: Proposed architecture baseline. Verify SDK and library versions at implementation time.
+> Status: Approved Phase 0 / Phase 01 architecture baseline.
 
 ## 1. Platform
 
-- Native Android application.
+- Native Android application (`in.prashant.paapp`).
 - Kotlin.
-- Jetpack Compose.
-- Material 3 components where appropriate.
-- Gradle Kotlin DSL.
-- Android Studio.
-- Git/GitHub.
+- Jetpack Compose + Material 3 (custom PA-App design system).
+- Gradle Kotlin DSL + Version Catalog (`gradle/libs.versions.toml`).
+- Minimum SDK: API 26 (Android 8.0).
+- Compile SDK: API 37.
+- Initial DI: Manual `AppContainer`.
+- Android Studio / Git / GitHub (`Techy-prashant/PA-App`).
 
 Do not build the main interface using WebView.
 
@@ -30,48 +31,33 @@ Prefer unidirectional data flow:
 
 Avoid creating abstractions for every class. Architecture should support testability and change without slowing down a small app.
 
-## 3. Proposed package structure
+## 3. Approved package structure
 
 ```text
 app/
   src/main/
-    java/<package>/
-      app/
-        PAApp.kt
-        MainActivity.kt
+    java/in/prashant/paapp/
+      PAApp.kt
+      MainActivity.kt
       core/
-        navigation/
+        common/
+        data/
         design/
-        permissions/
-        time/
-        notifications/
-        platform/
-        util/
+        di/
+        navigation/
       feature/
-        home/
-        tasks/
-        reminders/
-        alarms/
         activity/
-        folders/
-        settings/
-      data/
-        local/
-          database/
-          dao/
-          entity/
-        repository/
-      domain/
-        model/
-        repository/
-        usecase/
+        home/
+        planner/
     res/
+      font/       # Manrope Regular, Medium, SemiBold, Bold
+      values/     # Light/Dark/System theme resources & strings
   src/test/
   src/androidTest/
 context/
 ```
 
-The exact package name is an unresolved decision. Do not use a guessed package ID in release configuration.
+As persistence, scheduling, sensors, and settings phases are reached, additional packages (e.g., `core/permissions/`, `core/time/`, `core/notifications/`, `data/local/`, `domain/`) will be added cleanly under `in.prashant.paapp/` without breaking the feature-based module boundaries.
 
 ## 4. UI and design system
 
@@ -80,10 +66,10 @@ The exact package name is an unresolved decision. Do not use a guessed package I
 - Support light, dark and system theme.
 - Use a single source of truth for design tokens.
 - Support dynamic font scaling and accessibility semantics.
-- Keep exactly three primary bottom navigation destinations: Home, Add and Folders.
-- Avoid scattering hard-coded colour values through screens.
+- Keep exactly three primary bottom navigation destinations: **Home**, **Planner**, and **Activity**, plus a global floating **`+`** quick-creation action.
+- Avoid scattering hard-coded colour values or dimensions through screens.
 
-The existing visual direction is warm, playful and minimal, with cream, periwinkle, lime, teal and tangerine accents. See `BRAND_IDENTITY.md` and `DESIGN_SYSTEM.md` when available.
+The approved visual direction is warm, playful and minimal, with Warm Cream (`#F8F5EC`), Periwinkle (`#777DE8`), Lime (`#D8F16A`), Teal (`#247E78`), Tangerine (`#F16A43`), and Coral (`#C64E49`), using **Manrope** typography across Light, Dark, and System themes. See `BRAND_IDENTITY.md` and `DESIGN_SYSTEM.md`.
 
 ## 5. Persistence and offline-first behaviour
 

@@ -1,4 +1,4 @@
-# Illustration Guidelines — Timetable Tracker
+# Illustration Guidelines — PA-App
 
 > **Purpose:** Establish a cohesive, original illustration language before any illustration assets are created or integrated.
 
@@ -6,7 +6,7 @@
 
 ## 1. Core Concept: *The Friendly Productivity Universe*
 
-Timetable Tracker's visual world brings daily time management to life through **warm, approachable, small-scale storytelling**. Instead of sterile calendar icons, key moments feature a cast of friendly, minimal characters and tactile everyday time-keeping objects interacting harmoniously with schedules.
+PA-App's visual world brings daily time and activity tracking to life through **warm, approachable, small-scale storytelling**. Instead of sterile calendar or fitness icons, key moments feature a cast of friendly, minimal characters and tactile everyday time-keeping objects interacting harmoniously with schedules and movement.
 
 ### Visual Vocabulary
 - **Small Expressive Characters:** Minimal, rounded, thick-stroke companions (e.g., a calm morning-stretcher, a focused desk buddy, a cosy evening wind-down character) with simple, readable expressions.

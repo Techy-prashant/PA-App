@@ -1,9 +1,10 @@
 # PA-App — Product Brief
 
-> Status: Initial product definition  
-> Working product name: PA-App (final consumer-facing name is not decided)  
+> Status: Approved product foundation  
+> Product name: PA-App  
+> Application ID: `in.prashant.paapp`  
 > Repository: `Techy-prashant/PA-App`  
-> Platform: Native Android  
+> Platform: Native Android (API 26+)  
 > Product principle: Simple on the surface. Reliable underneath.
 
 ## 1. Product vision
@@ -12,9 +13,9 @@ PA-App is a personal time, productivity and activity companion. It helps one per
 
 The app combines three connected areas:
 
-1. **Time** — tasks, gentle reminders, recurring schedules and focused alarms.
-2. **Activity** — steps, distance, walking/running sessions, travel classification, pace, goals and route maps.
-3. **History** — a folder-based daily record, streaks and monthly/yearly summaries.
+1. **Time (`Planner`)** — daily timetable, tasks, deadlines, gentle reminders, recurring schedules and focused alarms.
+2. **Activity & History (`Activity`)** — walking, running, travel classification, steps, distance, route maps, daily records organised by date, streaks and monthly/yearly progress summaries.
+3. **Daily Overview (`Home`)** — today's progress, steps/distance, daily goals, upcoming reminders/alarms and settings access.
 
 The experience should remain calm and straightforward. It must not become a noisy social network, an overloaded project-management tool, or a battery-draining always-on tracker.
 
@@ -55,29 +56,28 @@ The home screen should provide a quick daily overview:
 
 Do not present fabricated values when permissions are missing. Explain what permission or tracking action is needed.
 
-### Add
+### Planner (Time Management)
 
-The Add destination is the central creation flow. It should let the user create:
+The Planner destination is the central time-management area, paired with the global floating `+` creation action. It lets the user view and manage:
 
-- A task with an optional due date/time.
-- A gentle reminder.
-- A scheduled alarm.
-- A recurring item.
-- An optional folder/category assignment.
+- Daily timetable and upcoming schedule.
+- Tasks and assignments with optional due dates/times.
+- Deadlines and recurring activities.
+- Gentle reminders and scheduled focus alarms.
 
-The user should be able to choose whether an item repeats. Repetition should support selected weekdays and an end condition or an explicitly ongoing schedule. The UI should make it easy to skip or reschedule one occurrence without destroying the recurring series.
+Repetition should support selected weekdays and an end condition or an explicitly ongoing schedule. The UI should make it easy to skip or reschedule one occurrence without destroying the recurring series.
 
-### Folders
+### Activity (Movement & Date-Organised History)
 
-Folders are the history and organisation area. The app should create or present a daily record that groups:
+Activity combines movement tracking with historical daily records organised by date. Inside Activity, users can:
 
-- Tasks and their completion state.
-- Reminders and alarm occurrences.
-- Activity summaries and recorded sessions.
-- Optional route/map information.
-- Notes or labels only if later approved.
+- Track walking, running, and travel activity (steps, distance, pace, estimated calories).
+- Browse historical daily records by date (tasks/reminders/alarms completed and activity summaries).
+- Review daily route history, streaks, and monthly/yearly progress summaries.
 
-Users can open a specific date and review that day's record. Provide streaks and monthly/yearly summaries only when their calculation is clearly defined.
+### Floating `+` Quick Creation
+
+A floating `+` action is globally available across the primary shell to quickly initiate creation of a task, reminder, alarm, or activity.
 
 ### Settings
 
@@ -154,13 +154,17 @@ A daily activity notification around midnight is optional and user-configurable.
 
 ## 8. Navigation
 
-The primary bottom navigation has exactly three destinations:
+## 8. Navigation
 
-1. Home
-2. Add
-3. Folders
+The primary bottom navigation has **exactly three destinations**:
 
-Settings should be reachable from an appropriate Home/profile entry, not added as a fourth bottom navigation item unless the product owner explicitly changes this decision.
+1. **Home**
+2. **Planner**
+3. **Activity**
+
+A floating **`+`** action provides quick creation across tasks, reminders, alarms, and activities.
+
+Settings must be reachable from an appropriate Home/profile entry, not added as a fourth bottom navigation item. There is no separate `Folders` bottom navigation destination; historical records are organised by date inside **Activity**.
 
 ## 9. Assistant and MCP direction
 
@@ -187,17 +191,19 @@ The product is successful when:
 - Recurring schedules and skipped dates behave correctly.
 - Daily step and activity information is honest and understandable.
 - GPS sessions can be recorded and reviewed without excessive battery drain.
-- A user can review a specific day in Folders.
+- - A user can review a specific day's history by date inside Activity.
 - The app remains useful with permissions denied or unavailable, with graceful explanations.
 - The interface feels calm, polished and consistent.
 - Personal data remains under the user's control.
 
-## 11. Open product decisions
+## 11. Resolved & Open Product Decisions
 
-Do not silently decide these. Record a proposal and ask the product owner:
+Resolved baseline decisions (see `DECISIONS_LOG.md`):
+- Display name: **PA-App**; Application ID: `in.prashant.paapp`.
+- Minimum SDK: **API 26**; Compile SDK: **API 37**.
+- Primary navigation: **Home**, **Planner**, **Activity** + floating **`+`** quick action.
 
-- Final app name, application ID/package name and launcher identity.
-- Minimum Android version and target SDK policy.
+Still open — do not silently decide these. Record a proposal and ask the product owner:
 - Whether v1 supports only personal use or multiple profiles.
 - Whether route tracking is strictly manual-session-based or includes optional automatic detection later.
 - Which map provider and offline-map expectations apply.

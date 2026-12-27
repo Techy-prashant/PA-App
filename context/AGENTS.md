@@ -35,12 +35,12 @@ Its core areas are:
 - Activity: steps, distance, walking/running sessions, travel classification and goals.
 - History: daily records, folders, streaks and summaries.
 
-The primary bottom navigation has exactly three destinations:
-- Home
-- Add
-- Folders
+The primary bottom navigation has **exactly three destinations**:
+- **Home**
+- **Planner**
+- **Activity**
 
-Settings are reached from within the app, not by casually adding a fourth primary destination.
+A global floating **`+`** action provides quick creation. Settings are reached from within Home, and historical records are organised by date inside **Activity** — do not add `Settings` or `Folders` as fourth primary destinations.
 
 ## 4. Engineering rules
 
@@ -118,11 +118,13 @@ Do not claim tests/builds passed unless they were actually executed.
 
 ## 10. Git rules
 
-- Never push, commit, force-push, create a release or change repository visibility without explicit user approval.
-- Never rewrite shared Git history.
-- Never discard user changes.
-- Before a commit, show the intended file list and summary.
-- Do not include `.env`, signing credentials, API keys or local machine configuration.
+- Follow the repository's scoped-prompt Git commit and push policy:
+  - Run verification (tests, lint, debug build, UI/emulator checks) before committing.
+  - Inspect `git diff` and `git status` before staging.
+  - Create one meaningful commit per completed prompt/phase and push to `origin` (`main`) when authorised by the prompt, then verify the remote push succeeded.
+  - Never use `git push --force`, `git reset --hard`, or rewrite shared Git history.
+  - Never discard user changes or silently switch branches/repositories.
+  - Never commit `.env`, signing credentials, API keys, `local.properties`, local SDK paths, or build outputs.
 
 ## 11. Communication
 

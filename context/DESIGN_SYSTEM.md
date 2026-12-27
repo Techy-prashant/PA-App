@@ -1,43 +1,49 @@
-# Design System — Timetable Tracker
+# Design System — PA-App
 
-> **Implementation Target:** Jetpack Compose + Material 3 (`MaterialTheme` customised with Timetable Tracker design tokens).  
-> All tokens must be centralised in a dedicated Compose theme package (e.g., `core/designsystem` or `ui/theme`) — never hardcoded in feature screens.
+> **Implementation Target:** Jetpack Compose + Material 3 (`MaterialTheme` customised with PA-App design tokens).  
+> All tokens live in `in.prashant.paapp.core.design` — never hardcoded in feature screens.
 
 ---
 
 ## 1. Colour Token Architecture
 
-### Surface & Background Roles
-| Token | Value / Direction | Usage |
+### Light Theme Tokens (Warm Cream Canvas)
+| Token | Value | Usage |
 |---|---|---|
 | `background` | `#F8F5EC` (Warm Cream) | Root scaffold and screen canvas. |
-| `surface` | `#FFFDF8` / `#FFFFFF` | Primary activity cards, sheets, dialogs. |
-| `surfaceVariant` | `#EFECE2` (Soft Warm Sand) | Inactive chips, input backgrounds, subtle dividers. |
-| `outline` | `#DDD8CA` | 1dp–1.5dp tactile card borders and hairlines. |
-
-### Brand & Accent Roles
-| Token | Value | On-Colour Ink | Usage |
-|---|---|---|---|
-| `primary` | `#777DE8` (Periwinkle) | `#FFFFFF` | Primary CTAs, active focus ring, selected navigation indicator. |
-| `secondary` | `#247E78` (Teal) | `#FFFFFF` | Completed states, secondary routine tags, calm confirmations. |
-| `tertiary` / `highlight` | `#D8F16A` (Lime) | `#1B1C1E` (Dark Ink) | Active day pill, "Now" / "Up Next" highlight tag, progress fill. |
-| `alarmAccent` | `#F16A43` (Tangerine) | `#FFFFFF` (or `#1B1C1E` on soft tint) | Active alarm badge, alarm toggle on-state, urgent time cue. |
-| `error` | `#C64E49` (Supporting Coral) | `#FFFFFF` | Form validation errors, destructive actions, missed state. |
-
-### Text & Ink Roles
-| Token | Direction | Usage |
-|---|---|---|
+| `surface` | `#FFFDF8` | Primary cards, sheets, dialogs. |
+| `surfaceContainer` | `#F1EDE2` (Warm Sand) | Secondary containers, inactive chips, input backgrounds. |
+| `outline` | `#DDD8CA` | Subtle 1dp tactile card borders and hairlines. |
 | `onBackground` / `onSurface` | `#1B1C1E` (Warm Charcoal) | Primary titles, activity names, main timestamps. |
 | `onSurfaceVariant` | `#5E5C54` (Warm Stone) | Subtitles, durations, secondary metadata. |
-| `disabledInk` | `#9E9A8E` | Disabled labels and inactive controls. |
 
-> **Unresolved Decision (`DS-01`):** Dark theme support (whether to launch Light-only on Warm Cream or also ship a warm dark palette in Phase 1).
+### Dark Theme Tokens (Warm Charcoal Canvas)
+| Token | Value | Usage |
+|---|---|---|
+| `background` | `#161614` (Warm Obsidian) | Root dark scaffold canvas without harsh `#000000`. |
+| `surface` | `#20201D` | Primary dark cards, sheets, dialogs. |
+| `surfaceContainer` | `#2B2A26` | Secondary dark containers and inactive chips. |
+| `outline` | `#3A3832` | Subtle dark surface borders and hairlines. |
+| `onBackground` / `onSurface` | `#F4F1E8` (Soft Cream Ink) | Primary dark-mode text. |
+| `onSurfaceVariant` | `#B8B4A7` (Warm Ash) | Secondary metadata in dark mode. |
+
+### Brand & Accent Roles (Light & Dark)
+| Token | Light / Dark Value | On-Colour Ink | Usage |
+|---|---|---|---|
+| `primary` | `#777DE8` / `#9297F2` (Periwinkle) | `#FFFFFF` / `#141526` | Primary CTAs, active focus ring, selected navigation indicator. |
+| `secondary` | `#247E78` / `#4DB6AE` (Teal) | `#FFFFFF` / `#0D2624` | Completed states, calm confirmations, secondary tags. |
+| `tertiary` / `highlight` | `#D8F16A` (Lime) | `#1B1C1E` (Dark Ink) | Active pills, highlight badges, daily progress accents. |
+| `alarmAccent` | `#F16A43` (Tangerine) | `#FFFFFF` (Light) / `#1B1C1E` | Active alarm indicator, urgent time cue. |
+| `error` | `#C64E49` / `#E5736E` (Supporting Coral) | `#FFFFFF` / `#2A0B0A` | Validation errors, destructive actions, missed state. |
+
+### Theme Modes
+- Support **Light**, **Dark**, and **System** (`isSystemInDarkTheme()`) modes from Phase 01 onward.
 
 ---
 
 ## 2. Typography Scale
 
-**Font Family:** `Manrope` or `Plus Jakarta Sans` (bundled as local font resources in `res/font/`).
+**Font Family:** **Manrope** (bundled as static font resources in `app/src/main/res/font/`: `manrope_regular.ttf`, `manrope_medium.ttf`, `manrope_semibold.ttf`, `manrope_bold.ttf`).
 
 | Role | Size / Line Height | Weight | Usage |
 |---|---|---|---|
@@ -86,7 +92,9 @@ Base unit: **4dp**.
    - Rounded `16dp` containers with soft sand `#EFECE2` fill and clear Periwinkle focus border.
    - Time selection uses native Material 3 TimePicker or tactile wheel/dial with clear AM/PM or 24h formatting matching system settings.
 4. **Navigation:**
-   - Clean bottom navigation bar (maximum 3–4 destinations, e.g., Today, Timetable/Week, Alarms/Routines or Settings) with clear icons and labels.
+   - Bottom navigation bar with **exactly three destinations**: **Home**, **Planner**, and **Activity**, with clear selected and unselected states.
+   - Global floating **`+`** action opening a quick-creation menu (Task, Reminder, Alarm, Activity).
+   - Settings is accessed from Home (never a 4th bottom navigation tab).
 
 ---
 
