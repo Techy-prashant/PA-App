@@ -34,9 +34,16 @@
 
 **Acceptance Criteria:** Room in-memory CRUD/date-filter tests, DataStore persistence/restart tests, lint, debug build, and emulator navigation/theme checks pass.
 
-## Phase 03: Task & Timetable Management UI
-**Objective:** Build task creation, editing, completion toggling, and daily timetable management on top of Phase 02 persistence.
-- Resolve `SCOPE-01` overlapping-task policy and connect the floating `+` Task flow and Planner screen to persisted Room tasks.
+## Phase 03: Complete Task Management *(Completed)*
+**Objective:** Deliver complete local task creation, editing, completion, deletion, and Planner/Home Room integration.
+- Implemented `TaskEditorViewModel` and `TaskEditorBottomSheet` (title validation, optional notes, Material 3 DatePicker & TimePicker dialogs, duplicate-submission prevention, edit & delete confirmation).
+- Transformed `PlannerScreen` and `PlannerViewModel` with Today / Upcoming / Completed sections, date-chip filtering, overdue badges, and clear empty states.
+- Connected `HomeScreen` / `HomeViewModel` to reactive Room `Flow` for today's progress and concise upcoming tasks, and wired Quick Create `+` → `Task` to real task creation.
+
+**Acceptance Criteria:** All unit, Room, Compose UI, lint, and emulator visual checks pass.
+
+## Phase 04: Timetable, Recurring Schedules, Reminders & Focus Alarms
+**Objective:** Extend Planner with recurring rules, gentle reminders, and dedicated alarms (`AlarmManager`, notification channels, reboot rescheduling).
 
 ---
 

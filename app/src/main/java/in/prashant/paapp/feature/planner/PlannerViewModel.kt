@@ -7,73 +7,135 @@ import `in`.prashant.paapp.core.data.DayChipItem
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.model.Task
 import `in`.prashant.paapp.core.data.repository.TaskRepository
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalTime
+
+sealed interface PlannerFilter {
+    data object All : PlannerFilter
+    data class ByDate(val date: LocalDate) : PlannerFilter
+}
 
 data class PlannerUiState(
     val weekDays: List<DayChipItem>,
-    val selectedDate: LocalDate,
-    val tasks: List<Task>,
+    val filter: PlannerFilter = PlannerFilter.All,
+    val referenceDate: LocalDate = LocalDate.now(),
+    val referenceTime: LocalTime = LocalTime.now(),
+    val todayTasks: List<Task> = emptyList(),
+    val upcomingTasks: List<Task> = emptyList(),
+    val completedTasks: List<Task> = emptyList(),
+    val filteredActiveTasks: List<Task> = emptyList(),
+    val filteredCompletedTasks: List<Task> = emptyList(),
+    val totalTaskCount: Int = 0,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
-)
+) {
+    val hasTasksInCurrentView: Boolean
+        get() = when (filter) {
+            PlannerFilter.All -> todayTasks.isNotEmpty() || upcomingTasks.isNotEmpty() || completedTasks.isNotEmpty()
+            is PlannerFilter.ByDate -> filteredActiveTasks.isNotEmpty() || filteredCompletedTasks.isNotEmpty()
+        }
+}
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class PlannerViewModel(
     private val taskRepository: TaskRepository,
     shellRepository: FoundationShellRepository,
-    clock: Clock = Clock.systemDefaultZone(),
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
     private val weekDays: List<DayChipItem> = shellRepository.buildWeekStrip(today)
-    private val selectedDateFlow = MutableStateFlow(today)
+    private val filterFlow = MutableStateFlow<PlannerFilter>(PlannerFilter.All)
 
-    val uiState: StateFlow<PlannerUiState> = selectedDateFlow
-        .flatMapLatest { date ->
-            taskRepository.observeTasksForDate(date)
-                .map { tasks ->
-                    PlannerUiState(
-                        weekDays = weekDays,
-                        selectedDate = date,
-                        tasks = tasks,
-                        isLoading = false,
-                        errorMessage = null,
-                    )
-                }
-                .catch { error ->
-                    emit(
-                        PlannerUiState(
-                            weekDays = weekDays,
-                            selectedDate = date,
-                            tasks = emptyList(),
-                            isLoading = false,
-                            errorMessage = error.message ?: "Unable to load tasks.",
-                        ),
-                    )
-                }
+    val uiState: StateFlow<PlannerUiState> = combine(
+        taskRepository.observeAllTasks(),
+        filterFlow,
+    ) { allTasks, filter ->
+        val currentDate = LocalDate.now(clock)
+        val currentTime = LocalTime.now(clock)
+
+        when (filter) {
+            PlannerFilter.All -> {
+                val active = allTasks.filterNot { it.isCompleted }
+                val completed = allTasks
+                    .filter { it.isCompleted }
+                    .sortedByDescending { it.updatedAt }
+                val todayAndOverdue = active.filter { !it.scheduledDate.isAfter(currentDate) }
+                val upcoming = active.filter { it.scheduledDate.isAfter(currentDate) }
+
+                PlannerUiState(
+                    weekDays = weekDays,
+                    filter = filter,
+                    referenceDate = currentDate,
+                    referenceTime = currentTime,
+                    todayTasks = todayAndOverdue,
+                    upcomingTasks = upcoming,
+                    completedTasks = completed,
+                    totalTaskCount = allTasks.size,
+                    isLoading = false,
+                    errorMessage = null,
+                )
+            }
+
+            is PlannerFilter.ByDate -> {
+                val matching = allTasks.filter { it.scheduledDate == filter.date }
+                PlannerUiState(
+                    weekDays = weekDays,
+                    filter = filter,
+                    referenceDate = currentDate,
+                    referenceTime = currentTime,
+                    filteredActiveTasks = matching.filterNot { it.isCompleted },
+                    filteredCompletedTasks = matching.filter { it.isCompleted },
+                    totalTaskCount = allTasks.size,
+                    isLoading = false,
+                    errorMessage = null,
+                )
+            }
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = PlannerUiState(
+    }.catch { error ->
+        emit(
+            PlannerUiState(
                 weekDays = weekDays,
-                selectedDate = today,
-                tasks = emptyList(),
-                isLoading = true,
+                filter = filterFlow.value,
+                referenceDate = today,
+                referenceTime = LocalTime.now(clock),
+                isLoading = false,
+                errorMessage = error.message ?: "Unable to load tasks.",
             ),
         )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = PlannerUiState(
+            weekDays = weekDays,
+            filter = PlannerFilter.All,
+            referenceDate = today,
+            referenceTime = LocalTime.now(clock),
+            isLoading = true,
+        ),
+    )
 
-    fun selectDate(date: LocalDate) {
-        selectedDateFlow.value = date
+    fun selectAllFilter() {
+        filterFlow.value = PlannerFilter.All
+    }
+
+    fun selectDateFilter(date: LocalDate) {
+        filterFlow.value = PlannerFilter.ByDate(date)
+    }
+
+    fun toggleTaskCompletion(task: Task) {
+        viewModelScope.launch {
+            runCatching {
+                taskRepository.setTaskCompleted(task.id, !task.isCompleted)
+            }
+        }
     }
 
     companion object {

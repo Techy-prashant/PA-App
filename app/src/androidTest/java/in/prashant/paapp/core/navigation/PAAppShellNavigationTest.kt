@@ -14,12 +14,14 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import `in`.prashant.paapp.MainViewModel
 import `in`.prashant.paapp.AppThemeUiState
+import `in`.prashant.paapp.MainViewModel
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.PAAppDatabase
 import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesRepository
@@ -35,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -88,7 +91,7 @@ class PAAppShellNavigationTest {
         SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab) and hasText(label)
 
     @Test
-    fun navigationTabsAndQuickCreateMenu_workCorrectly() {
+    fun navigationTabsAndQuickCreateTaskFlow_createEditCompleteAndDeleteTask() {
         composeRule.setContent {
             PAAppTheme(themeMode = ThemeMode.LIGHT) {
                 PAAppShell(
@@ -99,23 +102,63 @@ class PAAppShellNavigationTest {
             }
         }
 
+        // Initial Home state
         composeRule.onNode(navTab("Home")).assertIsSelected()
-        composeRule.onNodeWithText("Good day").assertIsDisplayed()
+        composeRule.onNodeWithText("No tasks scheduled for today").assertIsDisplayed()
 
+        // Planner empty state
         composeRule.onNode(navTab("Planner")).performClick()
         composeRule.onNode(navTab("Planner")).assertIsSelected()
-        composeRule.onNodeWithText("Your timetable is clear").assertIsDisplayed()
+        composeRule.onNodeWithText("Your planner is clear").assertIsDisplayed()
 
+        // Quick Create -> Task opens real task creation sheet
+        composeRule.onNodeWithContentDescription("Create new item").performClick()
+        composeRule.onNode(hasText("Quick create") and isHeading()).assertIsDisplayed()
+        composeRule.onNodeWithText("Task").performClick()
+        composeRule.onNode(hasText("New task") and isHeading()).assertIsDisplayed()
+
+        // Blank title validation
+        composeRule.onNodeWithText("Save task").performClick()
+        composeRule.onNodeWithText("Please enter a task title.").assertIsDisplayed()
+
+        // Save valid task
+        composeRule.onNodeWithText("Task title").performTextInput("Buy groceries")
+        composeRule.onNodeWithText("Save task").performClick()
+        composeRule.waitForIdle()
+
+        // Verify in Planner and on Home
+        composeRule.onNodeWithText("Buy groceries").assertIsDisplayed()
+        composeRule.onNode(navTab("Home")).performClick()
+        composeRule.onNodeWithText("0 of 1 tasks completed today").assertIsDisplayed()
+        composeRule.onNodeWithText("Buy groceries").assertIsDisplayed()
+
+        // Complete task from Home and verify progress updates
+        composeRule.onNodeWithContentDescription("Mark Buy groceries completed").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1 of 1 tasks completed today").assertIsDisplayed()
+
+        // Open task in Planner to edit and delete with confirmation
+        composeRule.onNode(navTab("Planner")).performClick()
+        composeRule.onNodeWithText("Buy groceries").performClick()
+        composeRule.onNode(hasText("Edit task") and isHeading()).assertIsDisplayed()
+        composeRule.onNodeWithText("Task title").performTextClearance()
+        composeRule.onNodeWithText("Task title").performTextInput("Buy fresh groceries")
+        composeRule.onNodeWithText("Save changes").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Buy fresh groceries").assertIsDisplayed()
+        composeRule.onNodeWithText("Buy fresh groceries").performClick()
+        composeRule.onNodeWithContentDescription("Delete task").performClick()
+        composeRule.onNodeWithText("Delete task?").assertIsDisplayed()
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Your planner is clear").assertIsDisplayed()
+
+        // Activity tab still works cleanly
         composeRule.onNode(navTab("Activity")).performClick()
         composeRule.onNode(navTab("Activity")).assertIsSelected()
         composeRule.onNodeWithText("No recorded activity").assertIsDisplayed()
-
-        composeRule.onNodeWithContentDescription("Create new item").performClick()
-        composeRule.onNode(hasText("Quick create") and isHeading()).assertIsDisplayed()
-        composeRule.onNodeWithText("Task").assertIsDisplayed()
-        composeRule.onNodeWithText("Gentle Reminder").assertIsDisplayed()
-        composeRule.onNodeWithText("Focus Alarm").assertIsDisplayed()
-        composeRule.onNodeWithText("Activity Session").assertIsDisplayed()
     }
 
     @Test
@@ -149,7 +192,9 @@ class PAAppShellNavigationTest {
         composeRule.waitForIdle()
 
         runBlocking {
-            val persisted = testContainer.userPreferencesRepository.themeMode.first()
+            val persisted = withTimeout(5_000) {
+                testContainer.userPreferencesRepository.themeMode.first { it == ThemeMode.DARK }
+            }
             assertEquals(ThemeMode.DARK, persisted)
         }
     }

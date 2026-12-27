@@ -4,6 +4,7 @@ import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.TaskDao
 import `in`.prashant.paapp.core.data.local.TaskEntity
 import `in`.prashant.paapp.feature.home.HomeViewModel
+import `in`.prashant.paapp.feature.planner.PlannerFilter
 import `in`.prashant.paapp.feature.planner.PlannerViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -24,7 +26,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -56,28 +57,65 @@ class OfflineTaskRepositoryAndViewModelTest {
     }
 
     @Test
-    fun homeAndPlannerViewModels_reflectRepositoryUpdates() = runTest(testDispatcher) {
+    fun homeAndPlannerViewModels_reflectGroupingFilteringAndProgress() = runTest(testDispatcher) {
         val dao = FakeTaskDao()
         val repository = OfflineTaskRepository(dao, fixedClock)
         val shellRepository = FoundationShellRepository()
         val today = LocalDate.now(fixedClock)
+        val tomorrow = today.plusDays(1)
+        val yesterday = today.minusDays(1)
 
         val homeViewModel = HomeViewModel(repository, shellRepository, fixedClock)
         val plannerViewModel = PlannerViewModel(repository, shellRepository, fixedClock)
 
-        val taskId = repository.createTask(
+        val overdueId = repository.createTask(
+            title = "Overdue item",
+            scheduledDate = yesterday,
+        )
+        val todayId = repository.createTask(
             title = "Morning plan",
             scheduledDate = today,
-            scheduledTime = LocalTime.of(8, 30),
+            scheduledTime = LocalTime.of(10, 0),
+        )
+        val secondTodayId = repository.createTask(
+            title = "Evening plan",
+            scheduledDate = today,
+            scheduledTime = LocalTime.of(19, 0),
+        )
+        repository.createTask(
+            title = "Tomorrow prep",
+            scheduledDate = tomorrow,
         )
 
-        val plannerReady = plannerViewModel.uiState.first { !it.isLoading && it.tasks.isNotEmpty() }
-        assertEquals(listOf("Morning plan"), plannerReady.tasks.map { it.title })
+        val plannerAll = plannerViewModel.uiState.first { !it.isLoading && it.totalTaskCount == 4 }
+        assertEquals(listOf("Overdue item", "Morning plan", "Evening plan"), plannerAll.todayTasks.map { it.title })
+        assertEquals(listOf("Tomorrow prep"), plannerAll.upcomingTasks.map { it.title })
+        assertTrue(plannerAll.completedTasks.isEmpty())
 
-        repository.setTaskCompleted(taskId, true)
-        val homeReady = homeViewModel.uiState.first { !it.isLoading && it.todayProgressFraction == 1f }
-        assertEquals("1 of 1 scheduled items completed", homeReady.todayProgressLabel)
-        assertTrue(homeReady.upcomingTasks.isEmpty())
+        // Toggle completion and reopen
+        plannerViewModel.toggleTaskCompletion(plannerAll.todayTasks.first { it.id == todayId })
+        advanceUntilIdle()
+
+        val homeAfterComplete = homeViewModel.uiState.first { !it.isLoading && it.todayProgressFraction == 0.5f }
+        assertEquals("1 of 2 tasks completed today", homeAfterComplete.todayProgressLabel)
+        assertEquals(listOf("Overdue item", "Evening plan", "Tomorrow prep"), homeAfterComplete.upcomingTasks.map { it.title })
+
+        val plannerAfterComplete = plannerViewModel.uiState.first { it.completedTasks.size == 1 }
+        assertEquals(listOf("Morning plan"), plannerAfterComplete.completedTasks.map { it.title })
+
+        // Reopen completed task
+        plannerViewModel.toggleTaskCompletion(plannerAfterComplete.completedTasks.first())
+        advanceUntilIdle()
+        val homeReopened = homeViewModel.uiState.first { it.todayProgressFraction == 0f }
+        assertEquals("0 of 2 tasks completed today", homeReopened.todayProgressLabel)
+
+        // Filter by specific date
+        plannerViewModel.selectDateFilter(tomorrow)
+        val plannerFiltered = plannerViewModel.uiState.first { it.filter is PlannerFilter.ByDate }
+        assertEquals(listOf("Tomorrow prep"), plannerFiltered.filteredActiveTasks.map { it.title })
+
+        // Clean check on overdue id reference
+        assertTrue(overdueId > 0L && secondTodayId > 0L)
     }
 
     private class FakeTaskDao : TaskDao {

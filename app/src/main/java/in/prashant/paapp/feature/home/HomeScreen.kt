@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
@@ -40,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import `in`.prashant.paapp.core.data.model.Task
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppEmptyStateCard
 import `in`.prashant.paapp.core.design.PAAppIconButton
@@ -49,6 +51,8 @@ import `in`.prashant.paapp.core.design.PAAppSurfaceCard
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
 import `in`.prashant.paapp.core.design.tabularNumbers
+import `in`.prashant.paapp.feature.planner.TaskRowCard
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +60,8 @@ fun HomeScreen(
     uiState: HomeUiState,
     currentThemeMode: ThemeMode,
     onThemeModeSelected: (ThemeMode) -> Unit,
+    onToggleTaskCompletion: (Task) -> Unit,
+    onTaskClick: (Task) -> Unit,
     onNavigateToPlanner: () -> Unit,
     onNavigateToActivity: () -> Unit,
     modifier: Modifier = Modifier,
@@ -83,6 +89,7 @@ fun HomeScreen(
         }
 
         item(key = "home_daily_progress") {
+            val percentLabel = "${(uiState.todayProgressFraction * 100).roundToInt()}%"
             PAAppSurfaceCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -95,7 +102,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     PAAppBadgePill(
-                        text = "Local-first",
+                        text = percentLabel,
                         containerColor = PAAppTheme.colors.highlight,
                         contentColor = PAAppTheme.colors.onHighlight,
                     )
@@ -171,35 +178,60 @@ fun HomeScreen(
             }
         }
 
-        item(key = "home_upcoming") {
-            Column(verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm)) {
-                PAAppSectionHeader(
-                    title = "Upcoming reminders & alarms",
-                    subtitle = "Your next time-sensitive commitments",
-                )
-                if (uiState.upcomingTasks.isEmpty()) {
-                    PAAppEmptyStateCard(
-                        icon = Icons.Rounded.NotificationsNone,
-                        title = "Nothing scheduled yet",
-                        message = "Tasks, gentle reminders, and focus alarms added in Planner will appear here.",
-                        iconContainerColor = PAAppTheme.colors.reminderContainer,
-                        iconTint = PAAppTheme.colors.onReminderContainer,
-                        actionLabel = "Go to Planner",
-                        onActionClick = onNavigateToPlanner,
-                    )
-                } else {
-                    PAAppSurfaceCard {
-                        Text(
-                            text = "${uiState.upcomingTasks.size} upcoming item(s) saved locally for today.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(modifier = Modifier.height(PAAppTheme.spacing.sm))
+        item(key = "home_upcoming_header") {
+            PAAppSectionHeader(
+                title = "Upcoming tasks",
+                subtitle = "Next tasks saved on your device",
+                trailing = if (uiState.upcomingTasks.isNotEmpty()) {
+                    {
                         PAAppSecondaryButton(
-                            text = "View in Planner",
+                            text = "Open Planner",
                             onClick = onNavigateToPlanner,
                         )
                     }
+                } else {
+                    null
+                },
+            )
+        }
+
+        if (!uiState.isLoading && uiState.upcomingTasks.isEmpty()) {
+            item(key = "home_upcoming_empty") {
+                PAAppEmptyStateCard(
+                    icon = Icons.Rounded.NotificationsNone,
+                    title = "Nothing scheduled yet",
+                    message = "Tasks created with + or inside Planner will appear here automatically.",
+                    iconContainerColor = PAAppTheme.colors.reminderContainer,
+                    iconTint = PAAppTheme.colors.onReminderContainer,
+                    actionLabel = "Go to Planner",
+                    onActionClick = onNavigateToPlanner,
+                )
+            }
+        } else if (uiState.upcomingTasks.isNotEmpty()) {
+            items(
+                items = uiState.upcomingTasks,
+                key = { "home_task_${it.id}" },
+            ) { task ->
+                TaskRowCard(
+                    task = task,
+                    referenceDate = uiState.referenceDate,
+                    referenceTime = uiState.referenceTime,
+                    onToggleComplete = { onToggleTaskCompletion(task) },
+                    onClick = { onTaskClick(task) },
+                )
+            }
+
+            if (uiState.remainingUpcomingCount > 0) {
+                item(key = "home_more_tasks") {
+                    Text(
+                        text = "+${uiState.remainingUpcomingCount} more task(s) in Planner",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable(onClick = onNavigateToPlanner)
+                            .padding(vertical = PAAppTheme.spacing.xxs),
+                    )
                 }
             }
         }

@@ -11,46 +11,67 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalTime
 
 data class HomeUiState(
     val greeting: String,
     val dateLabel: String,
+    val referenceDate: LocalDate,
+    val referenceTime: LocalTime,
     val todayProgressLabel: String,
     val todayProgressFraction: Float,
     val stepsSummary: String,
     val distanceSummary: String,
     val dailyGoalSummary: String,
     val upcomingTasks: List<Task>,
+    val remainingUpcomingCount: Int = 0,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
 )
 
 class HomeViewModel(
-    taskRepository: TaskRepository,
+    private val taskRepository: TaskRepository,
     shellRepository: FoundationShellRepository,
-    clock: Clock = Clock.systemDefaultZone(),
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
     private val baseSnapshot = shellRepository.getHomeOverview(today)
 
-    val uiState: StateFlow<HomeUiState> = taskRepository.observeTasksForDate(today)
-        .map { tasks ->
-            val total = tasks.size
-            val completed = tasks.count { it.isCompleted }
-            val fraction = if (total == 0) 0f else completed.toFloat() / total.toFloat()
-            val progressLabel = "$completed of $total scheduled items completed"
+    val uiState: StateFlow<HomeUiState> = taskRepository.observeAllTasks()
+        .map { allTasks ->
+            val currentDate = LocalDate.now(clock)
+            val currentTime = LocalTime.now(clock)
+            val todayTasks = allTasks.filter { it.scheduledDate == currentDate }
+            val totalToday = todayTasks.size
+            val completedToday = todayTasks.count { it.isCompleted }
+            val fraction = if (totalToday == 0) 0f else completedToday.toFloat() / totalToday.toFloat()
+            val progressLabel = if (totalToday == 0) {
+                "No tasks scheduled for today"
+            } else {
+                "$completedToday of $totalToday tasks completed today"
+            }
+
+            val allUpcoming = allTasks.filterNot { it.isCompleted }
+            val previewLimit = 4
+            val previewTasks = allUpcoming.take(previewLimit)
+            val remaining = (allUpcoming.size - previewTasks.size).coerceAtLeast(0)
+
             HomeUiState(
                 greeting = baseSnapshot.greeting,
                 dateLabel = baseSnapshot.dateLabel,
+                referenceDate = currentDate,
+                referenceTime = currentTime,
                 todayProgressLabel = progressLabel,
                 todayProgressFraction = fraction,
                 stepsSummary = baseSnapshot.stepsSummary,
                 distanceSummary = baseSnapshot.distanceSummary,
                 dailyGoalSummary = baseSnapshot.dailyGoalSummary,
-                upcomingTasks = tasks.filterNot { it.isCompleted },
+                upcomingTasks = previewTasks,
+                remainingUpcomingCount = remaining,
                 isLoading = false,
                 errorMessage = null,
             )
@@ -60,7 +81,9 @@ class HomeViewModel(
                 HomeUiState(
                     greeting = baseSnapshot.greeting,
                     dateLabel = baseSnapshot.dateLabel,
-                    todayProgressLabel = baseSnapshot.todayProgressLabel,
+                    referenceDate = today,
+                    referenceTime = LocalTime.now(clock),
+                    todayProgressLabel = "No tasks scheduled for today",
                     todayProgressFraction = 0f,
                     stepsSummary = baseSnapshot.stepsSummary,
                     distanceSummary = baseSnapshot.distanceSummary,
@@ -77,7 +100,9 @@ class HomeViewModel(
             initialValue = HomeUiState(
                 greeting = baseSnapshot.greeting,
                 dateLabel = baseSnapshot.dateLabel,
-                todayProgressLabel = baseSnapshot.todayProgressLabel,
+                referenceDate = today,
+                referenceTime = LocalTime.now(clock),
+                todayProgressLabel = "No tasks scheduled for today",
                 todayProgressFraction = 0f,
                 stepsSummary = baseSnapshot.stepsSummary,
                 distanceSummary = baseSnapshot.distanceSummary,
@@ -86,6 +111,14 @@ class HomeViewModel(
                 isLoading = true,
             ),
         )
+
+    fun toggleTaskCompletion(task: Task) {
+        viewModelScope.launch {
+            runCatching {
+                taskRepository.setTaskCompleted(task.id, !task.isCompleted)
+            }
+        }
+    }
 
     companion object {
         fun provideFactory(

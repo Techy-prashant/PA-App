@@ -73,6 +73,8 @@ import `in`.prashant.paapp.feature.home.HomeScreen
 import `in`.prashant.paapp.feature.home.HomeViewModel
 import `in`.prashant.paapp.feature.planner.PlannerScreen
 import `in`.prashant.paapp.feature.planner.PlannerViewModel
+import `in`.prashant.paapp.feature.planner.TaskEditorBottomSheet
+import `in`.prashant.paapp.feature.planner.TaskEditorViewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,6 +89,7 @@ fun PAAppShell(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     var showCreateSheet by rememberSaveable { mutableStateOf(false) }
+    var showTaskEditor by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -105,6 +108,11 @@ fun PAAppShell(
     val activityViewModel: ActivityViewModel = viewModel(
         factory = ActivityViewModel.provideFactory(
             shellRepository = appContainer.foundationShellRepository,
+        ),
+    )
+    val taskEditorViewModel: TaskEditorViewModel = viewModel(
+        factory = TaskEditorViewModel.provideFactory(
+            taskRepository = appContainer.taskRepository,
         ),
     )
 
@@ -156,6 +164,11 @@ fun PAAppShell(
                     uiState = homeUiState,
                     currentThemeMode = currentThemeMode,
                     onThemeModeSelected = onThemeModeSelected,
+                    onToggleTaskCompletion = homeViewModel::toggleTaskCompletion,
+                    onTaskClick = { task ->
+                        taskEditorViewModel.startEdit(task)
+                        showTaskEditor = true
+                    },
                     onNavigateToPlanner = {
                         navController.navigateToTopLevel(TopLevelDestination.PLANNER)
                     },
@@ -168,8 +181,17 @@ fun PAAppShell(
                 val plannerUiState by plannerViewModel.uiState.collectAsStateWithLifecycle()
                 PlannerScreen(
                     uiState = plannerUiState,
-                    onDateSelected = plannerViewModel::selectDate,
-                    onQuickCreateClick = { showCreateSheet = true },
+                    onSelectAllFilter = plannerViewModel::selectAllFilter,
+                    onSelectDateFilter = plannerViewModel::selectDateFilter,
+                    onAddTaskClick = { defaultDate ->
+                        taskEditorViewModel.startCreate(defaultDate)
+                        showTaskEditor = true
+                    },
+                    onTaskClick = { task ->
+                        taskEditorViewModel.startEdit(task)
+                        showTaskEditor = true
+                    },
+                    onToggleTaskCompletion = plannerViewModel::toggleTaskCompletion,
                 )
             }
             composable(TopLevelDestination.ACTIVITY.route) {
@@ -194,14 +216,42 @@ fun PAAppShell(
             QuickCreateSheetContent(
                 onOptionSelected = { option ->
                     showCreateSheet = false
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = "${option.title} creation will be implemented in an upcoming phase.",
-                        )
+                    when (option) {
+                        QuickCreateOption.TASK -> {
+                            taskEditorViewModel.startCreate()
+                            showTaskEditor = true
+                        }
+                        QuickCreateOption.REMINDER,
+                        QuickCreateOption.ALARM,
+                        QuickCreateOption.ACTIVITY,
+                        -> {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar(
+                                    message = "${option.title} will be implemented in a future phase.",
+                                )
+                            }
+                        }
                     }
                 },
             )
         }
+    }
+
+    if (showTaskEditor) {
+        val editorState by taskEditorViewModel.uiState.collectAsStateWithLifecycle()
+        TaskEditorBottomSheet(
+            uiState = editorState,
+            onTitleChanged = taskEditorViewModel::onTitleChanged,
+            onDescriptionChanged = taskEditorViewModel::onDescriptionChanged,
+            onDateSelected = taskEditorViewModel::onDateSelected,
+            onTimeSelected = taskEditorViewModel::onTimeSelected,
+            onCompletionChanged = taskEditorViewModel::onCompletionChanged,
+            onSaveClick = taskEditorViewModel::saveTask,
+            onRequestDelete = taskEditorViewModel::requestDeleteConfirmation,
+            onDismissDeleteConfirmation = taskEditorViewModel::dismissDeleteConfirmation,
+            onConfirmDelete = taskEditorViewModel::confirmDeleteTask,
+            onDismiss = { showTaskEditor = false },
+        )
     }
 }
 
@@ -283,7 +333,7 @@ private fun QuickCreateSheetContent(
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "Choose what you want to add. Full creation flows arrive in the next phases.",
+            text = "Create a local task now, or preview upcoming creation types.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -303,11 +353,12 @@ private fun QuickCreateOptionRow(
     option: QuickCreateOption,
     onClick: () -> Unit,
 ) {
+    val isReady = option == QuickCreateOption.TASK
     val (icon, containerColor, contentColor) = when (option) {
         QuickCreateOption.TASK -> Triple(
             Icons.Rounded.CheckCircleOutline,
-            PAAppTheme.colors.cardSurface,
-            MaterialTheme.colorScheme.onSurface,
+            PAAppTheme.colors.highlight,
+            PAAppTheme.colors.onHighlight,
         )
         QuickCreateOption.REMINDER -> Triple(
             Icons.Rounded.NotificationsNone,
@@ -371,9 +422,9 @@ private fun QuickCreateOptionRow(
             }
             Spacer(modifier = Modifier.width(PAAppTheme.spacing.xs))
             PAAppBadgePill(
-                text = option.tag,
-                containerColor = containerColor,
-                contentColor = contentColor,
+                text = if (isReady) option.tag else "Soon",
+                containerColor = if (isReady) containerColor else PAAppTheme.colors.cardSurface,
+                contentColor = if (isReady) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
