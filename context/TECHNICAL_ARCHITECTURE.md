@@ -1,0 +1,261 @@
+# Technical Architecture
+
+> Status: Proposed architecture baseline. Verify SDK and library versions at implementation time.
+
+## 1. Platform
+
+- Native Android application.
+- Kotlin.
+- Jetpack Compose.
+- Material 3 components where appropriate.
+- Gradle Kotlin DSL.
+- Android Studio.
+- Git/GitHub.
+
+Do not build the main interface using WebView.
+
+## 2. Architecture principles
+
+Use a pragmatic layered architecture:
+
+- **Presentation:** Compose screens, UI state, navigation and reusable components.
+- **Domain:** business rules and use cases where they provide meaningful separation.
+- **Data:** repositories, local persistence, Android platform adapters and external integrations.
+
+Prefer unidirectional data flow:
+- UI emits user actions.
+- ViewModels expose observable UI state.
+- Repositories own data access.
+- UI collects state lifecycle-aware.
+
+Avoid creating abstractions for every class. Architecture should support testability and change without slowing down a small app.
+
+## 3. Proposed package structure
+
+```text
+app/
+  src/main/
+    java/<package>/
+      app/
+        PAApp.kt
+        MainActivity.kt
+      core/
+        navigation/
+        design/
+        permissions/
+        time/
+        notifications/
+        platform/
+        util/
+      feature/
+        home/
+        tasks/
+        reminders/
+        alarms/
+        activity/
+        folders/
+        settings/
+      data/
+        local/
+          database/
+          dao/
+          entity/
+        repository/
+      domain/
+        model/
+        repository/
+        usecase/
+    res/
+  src/test/
+  src/androidTest/
+context/
+```
+
+The exact package name is an unresolved decision. Do not use a guessed package ID in release configuration.
+
+## 4. UI and design system
+
+- Jetpack Compose with Material 3 foundations.
+- Centralise colours, typography, shapes, spacing and component styles.
+- Support light, dark and system theme.
+- Use a single source of truth for design tokens.
+- Support dynamic font scaling and accessibility semantics.
+- Keep exactly three primary bottom navigation destinations: Home, Add and Folders.
+- Avoid scattering hard-coded colour values through screens.
+
+The existing visual direction is warm, playful and minimal, with cream, periwinkle, lime, teal and tangerine accents. See `BRAND_IDENTITY.md` and `DESIGN_SYSTEM.md` when available.
+
+## 5. Persistence and offline-first behaviour
+
+Proposed local-first stack:
+
+- Room for structured relational records.
+- DataStore for preferences and small settings.
+- No account or cloud backend required for the first release.
+
+Suggested entities (refine after modelling):
+
+- `Task`
+- `RecurrenceRule`
+- `TaskOccurrence` or equivalent occurrence state
+- `Reminder`
+- `Alarm`
+- `ActivitySession`
+- `RoutePoint`
+- `DailyActivitySummary`
+- `Folder` only if user-defined folders are approved
+- `UserPreferences`
+
+Do not store every sensor reading indefinitely. Store aggregates and only the route points required for user-recorded sessions.
+
+Use database migrations for schema changes. Never destroy user data to simplify a migration.
+
+## 6. Scheduling and alarms
+
+Potential Android components:
+
+- AlarmManager for time-critical scheduled alarms where policy and permission allow.
+- WorkManager for deferrable background work such as summary preparation and cleanup.
+- Notification channels separated by reminders, alarms and daily summary.
+- Boot receiver to restore scheduled alarms after restart, subject to platform rules.
+- PendingIntent identity must be deterministic to prevent duplicate schedules.
+
+Important:
+- Exact alarm access is restricted and must be requested only for a justified core use case.
+- Full-screen intent access is restricted by Android version, app category and user/system settings.
+- Android may defer or restrict background work.
+- Do not use WorkManager as a substitute for a precise alarm.
+- Handle time-zone changes, clock changes, daylight-saving changes and recurrence recalculation.
+- Keep alarm scheduling logic isolated and unit tested.
+
+## 7. Camera / smile challenge
+
+- Camera permission is requested only when the user enables and enters the challenge.
+- Start camera only from a visible, user-facing activity and after permission.
+- Prefer on-device processing.
+- Do not save or upload frames by default.
+- Release camera resources immediately after challenge completion or exit.
+- Provide a fallback if permission is denied or camera is unavailable.
+- The challenge must not be represented as secure identity verification.
+
+Do not rely on background camera activation. Android privacy indicators and background restrictions must be respected.
+
+## 8. Steps, activity recognition and location
+
+Potential Android APIs, subject to current platform documentation and target SDK:
+
+- `SensorManager` step counter/detector sensors where hardware supports them.
+- Health Connect for supported health/fitness data access if appropriate and user-approved.
+- Location APIs for user-started GPS sessions.
+- Activity Recognition APIs for movement signals where appropriate and permission is granted.
+- Foreground service with the correct declared service type and notification for an active location session, where required.
+
+Design requirements:
+- Explain each permission in context.
+- Request only the minimum scope needed.
+- Do not request background location by default.
+- Make GPS recording visibly active and easy to stop.
+- Handle approximate location, denied permission, provider disabled and poor GPS.
+- Do not assume speed alone reliably identifies a motorcycle or other vehicle.
+- Use a classification model/rules that can return unknown.
+- Filter implausible GPS jumps and report uncertainty.
+- Separate step-derived distance from GPS session distance to avoid double counting.
+
+Calories:
+- Treat as an estimate.
+- Do not show a false precision.
+- Only calculate when required inputs and a defensible method are available.
+- Make optional rather than blocking activity tracking.
+
+## 9. Maps
+
+A map provider is not yet selected.
+
+Before implementation, compare:
+- Licensing and attribution requirements.
+- API key handling.
+- Cost and usage limits.
+- Offline behaviour.
+- Route polyline rendering.
+- Data privacy.
+- Availability in target regions.
+
+Never commit map API keys. Use appropriate local configuration/secrets handling and document setup.
+
+## 10. Notifications and daily summary
+
+- Use notification channels.
+- Ask for notification permission at a relevant moment.
+- Make each notification category configurable.
+- Schedule at most one daily activity summary notification.
+- Avoid duplicate daily summaries after reboot or app update.
+- Explain that exact midnight delivery cannot be guaranteed on every Android device.
+
+## 11. MCP / external assistant integration
+
+Future architecture only.
+
+Do not embed provider API keys in the Android APK. A secure MCP integration may require a separately hosted service or a supported local bridge.
+
+Before implementation define:
+- Which assistant clients are supported.
+- Authentication and account linking.
+- OAuth/token storage and revocation.
+- Tool allowlist and data scopes.
+- Confirmation requirements for create/update/delete actions.
+- Rate limits and audit log.
+- Whether any server stores user data.
+- Data deletion and retention policy.
+
+Start with read-only, narrow tools if this feature is approved. Add write operations only with confirmation.
+
+## 12. Security and privacy
+
+- Keep personal data local by default.
+- Do not log task content, location coordinates, camera frames or personal identifiers.
+- Use Android Keystore-backed protection for secrets if any are introduced.
+- Do not store secrets in source control.
+- Minimise permissions.
+- Provide data export and deletion.
+- Document what each permission enables.
+- Do not transmit data without explicit consent and a documented purpose.
+
+## 13. Testing strategy
+
+### Unit tests
+- Recurrence generation and skipped dates.
+- Time-zone and clock-change behaviour.
+- Alarm identity and rescheduling logic.
+- Distance, pace and GPS filtering.
+- Activity classification uncertainty.
+- Daily summary and streak calculations.
+- Retention policy.
+
+### Instrumentation tests
+- Room persistence and migrations.
+- Notification setup where testable.
+- Permission-denial flows.
+- Compose navigation and key user journeys.
+- Reboot/alarm flows on supported test devices.
+
+### Manual device tests
+- At least one physical device with step sensor.
+- Device without step sensor if available.
+- Location denied/approximate/precise.
+- Battery saver and background restrictions.
+- Reboot and app update.
+- Camera unavailable/denied.
+- Light/dark themes and large font sizes.
+
+## 14. Build and quality gates
+
+Before declaring a phase complete:
+- Run the relevant unit tests.
+- Run Android lint.
+- Build the debug variant.
+- Run instrumentation tests where available.
+- Inspect Git diff and status.
+- Record known limitations.
+- Do not claim success for commands that were not run.
+
+Exact SDK, dependency and plugin versions must be selected after checking current compatibility. Do not invent version numbers in documentation.
