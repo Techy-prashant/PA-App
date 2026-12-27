@@ -77,7 +77,7 @@ class OnboardingAndPersonalisationUiTest {
             produceFile = { File(dir, "profile.preferences_pb") },
         )
         testContainer = object : AppContainer {
-            override val taskRepository: TaskRepository = OfflineTaskRepository(database.taskDao())
+            override val taskRepository: TaskRepository = OfflineTaskRepository(database.taskDao(), database.taskOccurrenceDao())
             override val userPreferencesRepository: UserPreferencesRepository = DataStoreUserPreferencesRepository(themeDs)
             override val userProfileRepository: UserProfileRepository = DataStoreUserProfileRepository(profileDs)
             override val foundationShellRepository: FoundationShellRepository = FoundationShellRepository()

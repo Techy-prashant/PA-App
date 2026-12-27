@@ -1,0 +1,39 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Hana: Porcelain peach skin, dark bangs, side braid, Tangerine cardigan -->
+    <path android:fillColor="#FCE6DC" android:pathData="M0,0h120v120h-120z" />
+    <!-- Side braid -->
+    <path
+        android:fillColor="#252836"
+        android:pathData="M34,54 C28,66 30,84 35,96 C41,94 43,78 42,60 Z" />
+    <path android:fillColor="#D8F16A" android:pathData="M31,91 a3.5,2.5 0 1,0 7,0 a3.5,2.5 0 1,0 -7,0" />
+    <!-- Cardigan & inner shirt -->
+    <path android:fillColor="#F16A43" android:pathData="M18,120 C21,96 38,87 60,87 C82,87 99,96 102,120 Z" />
+    <path android:fillColor="#FFFDF8" android:pathData="M48,88 L60,115 L72,88 Z" />
+    <!-- Neck -->
+    <path android:fillColor="#F1CEBC" android:pathData="M51,73 L69,73 L69,90 L51,90 Z" />
+    <!-- Crown hair -->
+    <path android:fillColor="#252836" android:pathData="M36,52 C36,30 46,20 60,20 C74,20 84,30 84,52 L84,65 L36,65 Z" />
+    <!-- Face -->
+    <path
+        android:fillColor="#F7D8C8"
+        android:pathData="M40,53 C40,36 49,30 60,30 C71,30 80,36 80,53 C80,68 71,78 60,78 C49,78 40,68 40,53 Z" />
+    <!-- Cheek blush -->
+    <path android:fillColor="#F1988E" android:fillAlpha="0.45" android:pathData="M44,62 a4,2.6 0 1,0 8,0 a4,2.6 0 1,0 -8,0 M68,62 a4,2.6 0 1,0 8,0 a4,2.6 0 1,0 -8,0" />
+    <!-- Soft straight bangs -->
+    <path
+        android:fillColor="#2B2F40"
+        android:pathData="M39,46 C40,31 50,25 60,25 C70,25 80,31 81,46 L73,43 L66,46 L60,42 L53,46 L46,43 Z" />
+    <!-- Eyes & cheerful smile -->
+    <path android:fillColor="#1E2028" android:pathData="M48.5,55 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path android:fillColor="#1E2028" android:pathData="M67,55 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#C06D60"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:pathData="M54,67 Q60,72 66,67" />
+</vector>

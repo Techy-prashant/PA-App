@@ -3,6 +3,9 @@ package `in`.prashant.paapp.core.data.repository
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.TaskDao
 import `in`.prashant.paapp.core.data.local.TaskEntity
+import `in`.prashant.paapp.core.data.local.TaskOccurrenceDao
+import `in`.prashant.paapp.core.data.local.TaskOccurrenceEntity
+import `in`.prashant.paapp.core.data.model.OccurrenceStatus
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.profile.PersonalisationDefaults
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
@@ -26,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -52,7 +56,7 @@ class OfflineTaskRepositoryAndViewModelTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun createTask_rejectsBlankTitle() = runTest(testDispatcher) {
-        val repository = OfflineTaskRepository(FakeTaskDao(), fixedClock)
+        val repository = OfflineTaskRepository(FakeTaskDao(), FakeTaskOccurrenceDao(), fixedClock)
         repository.createTask(
             title = "   ",
             scheduledDate = LocalDate.of(2026, 12, 27),
@@ -62,7 +66,8 @@ class OfflineTaskRepositoryAndViewModelTest {
     @Test
     fun homeAndPlannerViewModels_reflectTasksAndPersonalisedProfile() = runTest(testDispatcher) {
         val dao = FakeTaskDao()
-        val repository = OfflineTaskRepository(dao, fixedClock)
+        val occDao = FakeTaskOccurrenceDao()
+        val repository = OfflineTaskRepository(dao, occDao, fixedClock)
         val profileRepo = FakeUserProfileRepository()
         val shellRepository = FoundationShellRepository()
         val today = LocalDate.now(fixedClock)
@@ -72,7 +77,6 @@ class OfflineTaskRepositoryAndViewModelTest {
         val homeViewModel = HomeViewModel(repository, profileRepo, shellRepository, fixedClock)
         val plannerViewModel = PlannerViewModel(repository, shellRepository, fixedClock)
 
-        // Missing profile info still yields a clean greeting and defaults
         val homeNoName = homeViewModel.uiState.first { !it.isLoading }
         val expectedBaseGreeting = PersonalisationDefaults.buildPersonalGreeting(
             UserProfile(),
@@ -81,7 +85,6 @@ class OfflineTaskRepositoryAndViewModelTest {
         )
         assertEquals(expectedBaseGreeting, homeNoName.greeting)
 
-        // Updating profile personalises greeting & step goal
         val namedProfile = UserProfile(
             preferredName = "Prashant",
             dailyStepGoal = 8_000,
@@ -120,7 +123,7 @@ class OfflineTaskRepositoryAndViewModelTest {
         assertEquals(listOf("Tomorrow prep"), plannerAll.upcomingTasks.map { it.title })
         assertTrue(plannerAll.completedTasks.isEmpty())
 
-        plannerViewModel.toggleTaskCompletion(plannerAll.todayTasks.first { it.id == todayId })
+        plannerViewModel.toggleItemCompletion(plannerAll.todayTasks.first { it.seriesId == todayId })
         advanceUntilIdle()
 
         val homeAfterComplete = homeViewModel.uiState.first { !it.isLoading && it.todayProgressFraction == 0.5f }
@@ -130,7 +133,7 @@ class OfflineTaskRepositoryAndViewModelTest {
         val plannerAfterComplete = plannerViewModel.uiState.first { it.completedTasks.size == 1 }
         assertEquals(listOf("Morning plan"), plannerAfterComplete.completedTasks.map { it.title })
 
-        plannerViewModel.toggleTaskCompletion(plannerAfterComplete.completedTasks.first())
+        plannerViewModel.toggleItemCompletion(plannerAfterComplete.completedTasks.first())
         advanceUntilIdle()
         val homeReopened = homeViewModel.uiState.first { it.todayProgressFraction == 0f }
         assertEquals("0 of 2 done", homeReopened.todayProgressLabel)
@@ -140,6 +143,60 @@ class OfflineTaskRepositoryAndViewModelTest {
         assertEquals(listOf("Tomorrow prep"), plannerFiltered.filteredActiveTasks.map { it.title })
 
         assertTrue(overdueId > 0L && secondTodayId > 0L)
+    }
+
+    @Test
+    fun recurringOccurrences_updateHomeProgressIndependentlyAndHonorSkipAndReschedule() = runTest(testDispatcher) {
+        val dao = FakeTaskDao()
+        val occDao = FakeTaskOccurrenceDao()
+        val repository = OfflineTaskRepository(dao, occDao, fixedClock)
+        val profileRepo = FakeUserProfileRepository()
+        val shellRepository = FoundationShellRepository()
+        val today = LocalDate.now(fixedClock) // 2026-12-27 (Sunday)
+        val monday = today.plusDays(1)          // 2026-12-28 (Monday)
+
+        val homeViewModel = HomeViewModel(repository, profileRepo, shellRepository, fixedClock)
+        val plannerViewModel = PlannerViewModel(repository, shellRepository, fixedClock)
+
+        val seriesId = repository.createRecurringTask(
+            title = "Hydrate & stretch",
+            startDate = today,
+            scheduledTime = LocalTime.of(10, 0),
+            weekdays = setOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY),
+        )
+
+        val homeInitial = homeViewModel.uiState.first { !it.isLoading && it.totalTodayCount == 1 }
+        assertEquals(0, homeInitial.completedTodayCount)
+        assertEquals(seriesId, homeInitial.nextUpcomingTask?.seriesId)
+        assertEquals(today, homeInitial.nextUpcomingTask?.effectiveDate)
+
+        // Complete ONLY Sunday occurrence -> Monday remains active on Home & Planner
+        homeViewModel.toggleItemCompletion(homeInitial.nextUpcomingTask!!)
+        advanceUntilIdle()
+
+        val homeAfterDone = homeViewModel.uiState.first { it.completedTodayCount == 1 }
+        assertEquals(1f, homeAfterDone.todayProgressFraction, 0.001f)
+        assertEquals(monday, homeAfterDone.nextUpcomingTask?.effectiveDate)
+
+        // Skip Monday -> disappears from active upcoming on Home
+        val mondayItem = homeAfterDone.nextUpcomingTask!!
+        plannerViewModel.skipOccurrence(mondayItem)
+        advanceUntilIdle()
+
+        val homeAfterSkip = homeViewModel.uiState.first { it.nextUpcomingTask?.effectiveDate != monday }
+        assertTrue(homeAfterSkip.nextUpcomingTask?.effectiveDate?.isAfter(monday) ?: true)
+
+        // Reschedule skipped Monday item to Tuesday -> reappears pending on Tuesday
+        val tuesday = monday.plusDays(1)
+        plannerViewModel.rescheduleOccurrence(mondayItem, tuesday, LocalTime.of(15, 0))
+        advanceUntilIdle()
+
+        plannerViewModel.selectDateFilter(tuesday)
+        val tuesdayPlanner = plannerViewModel.uiState.first {
+            it.filter is PlannerFilter.ByDate && it.filteredTimedTasks.isNotEmpty()
+        }
+        assertEquals("Hydrate & stretch", tuesdayPlanner.filteredTimedTasks.single().title)
+        assertTrue(tuesdayPlanner.filteredTimedTasks.single().isRescheduled)
     }
 
     private class FakeUserProfileRepository : UserProfileRepository {
@@ -203,5 +260,34 @@ class OfflineTaskRepositoryAndViewModelTest {
         }
 
         override suspend fun deleteTask(task: TaskEntity): Int = deleteTaskById(task.id)
+    }
+
+    private class FakeTaskOccurrenceDao : TaskOccurrenceDao {
+        private val items = MutableStateFlow<List<TaskOccurrenceEntity>>(emptyList())
+        private var nextId = 1L
+
+        override fun observeAllOccurrences(): Flow<List<TaskOccurrenceEntity>> = items
+
+        override suspend fun getOccurrence(taskId: Long, originalDate: LocalDate): TaskOccurrenceEntity? =
+            items.value.find { it.taskId == taskId && it.originalDate == originalDate }
+
+        override suspend fun insertOccurrence(entity: TaskOccurrenceEntity): Long {
+            val id = nextId++
+            items.value = items.value + entity.copy(id = id)
+            return id
+        }
+
+        override suspend fun updateOccurrence(entity: TaskOccurrenceEntity): Int {
+            val idx = items.value.indexOfFirst { it.id == entity.id }
+            if (idx < 0) return 0
+            items.value = items.value.toMutableList().apply { set(idx, entity) }
+            return 1
+        }
+
+        override suspend fun deleteOccurrence(taskId: Long, originalDate: LocalDate): Int {
+            val before = items.value.size
+            items.value = items.value.filterNot { it.taskId == taskId && it.originalDate == originalDate }
+            return if (items.value.size < before) 1 else 0
+        }
     }
 }

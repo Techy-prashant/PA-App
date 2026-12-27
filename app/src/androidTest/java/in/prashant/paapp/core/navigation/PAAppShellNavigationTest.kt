@@ -87,7 +87,7 @@ class PAAppShellNavigationTest {
         runBlocking {
             profileRepo.saveProfile(UserProfile(preferredName = "Prashant", onboardingCompleted = true))
         }
-        val taskRepo = OfflineTaskRepository(database.taskDao())
+        val taskRepo = OfflineTaskRepository(database.taskDao(), database.taskOccurrenceDao())
         val shellRepo = FoundationShellRepository()
 
         testContainer = object : AppContainer {

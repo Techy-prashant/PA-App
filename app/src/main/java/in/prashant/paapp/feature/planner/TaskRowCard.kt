@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +42,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
-import `in`.prashant.paapp.core.data.model.Task
+import `in`.prashant.paapp.core.data.model.RecurrenceEngine
+import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppMotion
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -52,7 +54,7 @@ import java.time.LocalTime
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskRowCard(
-    task: Task,
+    item: ScheduledTaskItem,
     referenceDate: LocalDate,
     referenceTime: LocalTime,
     onToggleComplete: () -> Unit,
@@ -62,15 +64,16 @@ fun TaskRowCard(
     val context = LocalContext.current
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     val reducedMotion = rememberPrefersReducedMotion()
-    val isOverdue = remember(task, referenceDate, referenceTime) {
-        TaskDateTimeUtils.isTaskOverdue(task, referenceDate, referenceTime)
+    val isOverdue = remember(item, referenceDate, referenceTime) {
+        RecurrenceEngine.isItemOverdue(item, referenceDate, referenceTime)
     }
 
     val accentBarColor by animateColorAsState(
         targetValue = when {
-            task.isCompleted -> MaterialTheme.colorScheme.secondary
+            item.isCompleted -> MaterialTheme.colorScheme.secondary
+            item.isSkipped -> MaterialTheme.colorScheme.outline
             isOverdue -> MaterialTheme.colorScheme.error
-            task.scheduledTime != null -> MaterialTheme.colorScheme.primary
+            item.effectiveTime != null -> MaterialTheme.colorScheme.primary
             else -> PAAppTheme.colors.highlight
         },
         animationSpec = if (reducedMotion) snap() else PAAppMotion.gentleSpring(),
@@ -78,7 +81,7 @@ fun TaskRowCard(
     )
 
     val checkScale by animateFloatAsState(
-        targetValue = if (task.isCompleted) 1.08f else 1f,
+        targetValue = if (item.isCompleted) 1.08f else 1f,
         animationSpec = if (reducedMotion) snap() else PAAppMotion.iconBounceSpring(),
         label = "taskCheckScale",
     )
@@ -89,7 +92,11 @@ fun TaskRowCard(
             .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.large,
-        color = if (task.isCompleted) PAAppTheme.colors.subtleSurface.copy(alpha = 0.72f) else PAAppTheme.colors.cardSurface,
+        color = if (item.isCompleted || item.isSkipped) {
+            PAAppTheme.colors.subtleSurface.copy(alpha = 0.72f)
+        } else {
+            PAAppTheme.colors.cardSurface
+        },
         border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -128,20 +135,20 @@ fun TaskRowCard(
                         },
                 ) {
                     Icon(
-                        imageVector = if (task.isCompleted) {
-                            Icons.Rounded.CheckCircle
-                        } else {
-                            Icons.Rounded.RadioButtonUnchecked
+                        imageVector = when {
+                            item.isCompleted -> Icons.Rounded.CheckCircle
+                            item.isSkipped -> Icons.Rounded.SkipNext
+                            else -> Icons.Rounded.RadioButtonUnchecked
                         },
-                        contentDescription = if (task.isCompleted) {
-                            "Mark ${task.title} incomplete"
-                        } else {
-                            "Mark ${task.title} completed"
+                        contentDescription = when {
+                            item.isCompleted -> "Mark ${item.title} incomplete"
+                            item.isSkipped -> "Restore ${item.title}"
+                            else -> "Mark ${item.title} completed"
                         },
-                        tint = if (task.isCompleted) {
-                            MaterialTheme.colorScheme.secondary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = when {
+                            item.isCompleted -> MaterialTheme.colorScheme.secondary
+                            item.isSkipped -> MaterialTheme.colorScheme.onSurfaceVariant
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
                 }
@@ -153,15 +160,15 @@ fun TaskRowCard(
                     verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xxs),
                 ) {
                     Text(
-                        text = task.title,
+                        text = item.title,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            textDecoration = if (task.isCompleted) {
+                            textDecoration = if (item.isCompleted) {
                                 TextDecoration.LineThrough
                             } else {
                                 TextDecoration.None
                             },
                         ),
-                        color = if (task.isCompleted) {
+                        color = if (item.isCompleted || item.isSkipped) {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
                             MaterialTheme.colorScheme.onSurface
@@ -170,9 +177,9 @@ fun TaskRowCard(
                         overflow = TextOverflow.Ellipsis,
                     )
 
-                    if (!task.description.isNullOrBlank()) {
+                    if (!item.description.isNullOrBlank()) {
                         Text(
-                            text = task.description,
+                            text = item.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -186,23 +193,44 @@ fun TaskRowCard(
                         horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
                         verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xxs),
                     ) {
-                        PAAppBadgePill(
-                            text = TaskDateTimeUtils.formatDueDate(task.scheduledDate, referenceDate),
-                            containerColor = PAAppTheme.colors.subtleSurface,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        task.scheduledTime?.let { time ->
+                        item.effectiveTime?.let { time ->
                             PAAppBadgePill(
                                 text = TaskDateTimeUtils.formatDueTime(time, is24Hour),
                                 containerColor = PAAppTheme.colors.reminderContainer,
                                 contentColor = PAAppTheme.colors.onReminderContainer,
                             )
                         }
+                        PAAppBadgePill(
+                            text = TaskDateTimeUtils.formatDueDate(item.effectiveDate, referenceDate),
+                            containerColor = PAAppTheme.colors.subtleSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (item.isRecurring) {
+                            PAAppBadgePill(
+                                text = "Weekly",
+                                containerColor = PAAppTheme.colors.activityContainer,
+                                contentColor = PAAppTheme.colors.onActivityContainer,
+                            )
+                        }
+                        if (item.isRescheduled) {
+                            PAAppBadgePill(
+                                text = "Moved",
+                                containerColor = PAAppTheme.colors.highlight,
+                                contentColor = PAAppTheme.colors.onHighlight,
+                            )
+                        }
+                        if (item.isSkipped) {
+                            PAAppBadgePill(
+                                text = "Skipped",
+                                containerColor = PAAppTheme.colors.subtleSurface,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (isOverdue) {
                             PAAppBadgePill(
                                 text = "Overdue",
-                                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
-                                contentColor = MaterialTheme.colorScheme.error,
+                                containerColor = PAAppTheme.colors.alarmContainer,
+                                contentColor = PAAppTheme.colors.onAlarmContainer,
                             )
                         }
                     }

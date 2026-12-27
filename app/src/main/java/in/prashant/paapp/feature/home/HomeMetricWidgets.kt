@@ -50,7 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.data.model.DailyGoalType
-import `in`.prashant.paapp.core.data.model.Task
+import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.AnimatedProgressArc
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppMotion
@@ -359,12 +359,12 @@ fun ActivityDistanceWidget(
  */
 @Composable
 fun NextUpcomingTaskSection(
-    nextTask: Task?,
+    nextTask: ScheduledTaskItem?,
     remainingCount: Int,
     referenceDate: LocalDate,
     referenceTime: LocalTime,
-    onToggleComplete: (Task) -> Unit,
-    onTaskClick: (Task) -> Unit,
+    onToggleComplete: (ScheduledTaskItem) -> Unit,
+    onTaskClick: (ScheduledTaskItem) -> Unit,
     onOpenPlanner: () -> Unit,
     onQuickAddTask: () -> Unit,
     modifier: Modifier = Modifier,
@@ -428,7 +428,7 @@ fun NextUpcomingTaskSection(
             }
         } else {
             TaskRowCard(
-                task = nextTask,
+                item = nextTask,
                 referenceDate = referenceDate,
                 referenceTime = referenceTime,
                 onToggleComplete = { onToggleComplete(nextTask) },

@@ -112,7 +112,7 @@ class HomeDashboardAndProfileSettingsTest {
                     onRefreshLocalContext = {},
                     onReplayOnboarding = {},
                     onDeleteProfileData = homeViewModel::deleteProfileData,
-                    onToggleTaskCompletion = homeViewModel::toggleTaskCompletion,
+                    onToggleTaskCompletion = homeViewModel::toggleItemCompletion,
                     onTaskClick = {},
                     onQuickAddTask = {},
                     onNavigateToPlanner = {},
@@ -143,8 +143,10 @@ class HomeDashboardAndProfileSettingsTest {
         // Open Profile & Settings studio
         composeRule.onNodeWithContentDescription("Profile and settings").performClick()
 
-        // Open full 24-avatar gallery, filter by Animals, and pick Fox
-        composeRule.onNodeWithText("Browse (24)").performScrollTo().performClick()
+        // Open full 28-avatar gallery, inspect original human portraits ("People"), then pick Fox ("Animals")
+        composeRule.onNodeWithText("Browse (28)").performScrollTo().performClick()
+        composeRule.onNodeWithText("People").performClick()
+        composeRule.onNodeWithText("Maya").assertIsDisplayed()
         composeRule.onNodeWithText("Animals").performClick()
         composeRule.onNodeWithText("Fox").performClick()
 

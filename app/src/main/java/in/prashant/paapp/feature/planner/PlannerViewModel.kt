@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.data.DayChipItem
 import `in`.prashant.paapp.core.data.FoundationShellRepository
-import `in`.prashant.paapp.core.data.model.Task
+import `in`.prashant.paapp.core.data.model.OccurrenceStatus
+import `in`.prashant.paapp.core.data.model.RecurrenceEngine
+import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,8 +17,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.TextStyle
+import java.util.Locale
 
 sealed interface PlannerFilter {
     data object All : PlannerFilter
@@ -25,22 +30,35 @@ sealed interface PlannerFilter {
 
 data class PlannerUiState(
     val weekDays: List<DayChipItem>,
+    val weekOffset: Long = 0L,
     val filter: PlannerFilter = PlannerFilter.All,
     val referenceDate: LocalDate = LocalDate.now(),
     val referenceTime: LocalTime = LocalTime.now(),
-    val todayTasks: List<Task> = emptyList(),
-    val upcomingTasks: List<Task> = emptyList(),
-    val completedTasks: List<Task> = emptyList(),
-    val filteredActiveTasks: List<Task> = emptyList(),
-    val filteredCompletedTasks: List<Task> = emptyList(),
+    val todayTasks: List<ScheduledTaskItem> = emptyList(),
+    val upcomingTasks: List<ScheduledTaskItem> = emptyList(),
+    val completedTasks: List<ScheduledTaskItem> = emptyList(),
+    val skippedTasks: List<ScheduledTaskItem> = emptyList(),
+    val filteredTimedTasks: List<ScheduledTaskItem> = emptyList(),
+    val filteredUntimedTasks: List<ScheduledTaskItem> = emptyList(),
+    val filteredCompletedTasks: List<ScheduledTaskItem> = emptyList(),
+    val filteredSkippedTasks: List<ScheduledTaskItem> = emptyList(),
     val totalTaskCount: Int = 0,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
 ) {
+    val filteredActiveTasks: List<ScheduledTaskItem>
+        get() = filteredTimedTasks + filteredUntimedTasks
+
     val hasTasksInCurrentView: Boolean
         get() = when (filter) {
-            PlannerFilter.All -> todayTasks.isNotEmpty() || upcomingTasks.isNotEmpty() || completedTasks.isNotEmpty()
-            is PlannerFilter.ByDate -> filteredActiveTasks.isNotEmpty() || filteredCompletedTasks.isNotEmpty()
+            PlannerFilter.All -> todayTasks.isNotEmpty() ||
+                upcomingTasks.isNotEmpty() ||
+                completedTasks.isNotEmpty() ||
+                skippedTasks.isNotEmpty()
+            is PlannerFilter.ByDate -> filteredTimedTasks.isNotEmpty() ||
+                filteredUntimedTasks.isNotEmpty() ||
+                filteredCompletedTasks.isNotEmpty() ||
+                filteredSkippedTasks.isNotEmpty()
         }
 }
 
@@ -51,49 +69,75 @@ class PlannerViewModel(
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
-    private val weekDays: List<DayChipItem> = shellRepository.buildWeekStrip(today)
+    private val initialWeekDays: List<DayChipItem> = shellRepository.buildWeekStrip(today)
     private val filterFlow = MutableStateFlow<PlannerFilter>(PlannerFilter.All)
+    private val weekOffsetFlow = MutableStateFlow(0L)
 
     val uiState: StateFlow<PlannerUiState> = combine(
         taskRepository.observeAllTasks(),
+        taskRepository.observeAllOccurrences(),
         filterFlow,
-    ) { allTasks, filter ->
+        weekOffsetFlow,
+    ) { allTasks, allOccurrences, filter, weekOffset ->
         val currentDate = LocalDate.now(clock)
         val currentTime = LocalTime.now(clock)
+        val weekDays = buildWeekStrip(currentDate, weekOffset)
 
         when (filter) {
             PlannerFilter.All -> {
-                val active = allTasks.filterNot { it.isCompleted }
-                val completed = allTasks
+                val expanded = RecurrenceEngine.buildPlannerItems(
+                    tasks = allTasks,
+                    occurrences = allOccurrences,
+                    referenceDate = currentDate,
+                    pastDaysWindow = 14L,
+                    futureDaysWindow = 30L,
+                )
+                val active = expanded.filter { it.isActivePending }
+                val completed = expanded
                     .filter { it.isCompleted }
                     .sortedByDescending { it.updatedAt }
-                val todayAndOverdue = active.filter { !it.scheduledDate.isAfter(currentDate) }
-                val upcoming = active.filter { it.scheduledDate.isAfter(currentDate) }
+                val skipped = expanded
+                    .filter { it.isSkipped }
+                    .sortedByDescending { it.effectiveDate }
+
+                val todayAndOverdue = active.filter { !it.effectiveDate.isAfter(currentDate) }
+                val upcoming = active.filter { it.effectiveDate.isAfter(currentDate) }
 
                 PlannerUiState(
                     weekDays = weekDays,
+                    weekOffset = weekOffset,
                     filter = filter,
                     referenceDate = currentDate,
                     referenceTime = currentTime,
                     todayTasks = todayAndOverdue,
                     upcomingTasks = upcoming,
                     completedTasks = completed,
-                    totalTaskCount = allTasks.size,
+                    skippedTasks = skipped,
+                    totalTaskCount = active.size + completed.size,
                     isLoading = false,
                     errorMessage = null,
                 )
             }
 
             is PlannerFilter.ByDate -> {
-                val matching = allTasks.filter { it.scheduledDate == filter.date }
+                val dateItems = RecurrenceEngine.expandSchedule(
+                    tasks = allTasks,
+                    occurrences = allOccurrences,
+                    rangeStart = filter.date,
+                    rangeEnd = filter.date,
+                )
+                val active = dateItems.filter { it.isActivePending }
                 PlannerUiState(
                     weekDays = weekDays,
+                    weekOffset = weekOffset,
                     filter = filter,
                     referenceDate = currentDate,
                     referenceTime = currentTime,
-                    filteredActiveTasks = matching.filterNot { it.isCompleted },
-                    filteredCompletedTasks = matching.filter { it.isCompleted },
-                    totalTaskCount = allTasks.size,
+                    filteredTimedTasks = active.filter { it.effectiveTime != null },
+                    filteredUntimedTasks = active.filter { it.effectiveTime == null },
+                    filteredCompletedTasks = dateItems.filter { it.isCompleted },
+                    filteredSkippedTasks = dateItems.filter { it.isSkipped },
+                    totalTaskCount = dateItems.size,
                     isLoading = false,
                     errorMessage = null,
                 )
@@ -102,7 +146,7 @@ class PlannerViewModel(
     }.catch { error ->
         emit(
             PlannerUiState(
-                weekDays = weekDays,
+                weekDays = initialWeekDays,
                 filter = filterFlow.value,
                 referenceDate = today,
                 referenceTime = LocalTime.now(clock),
@@ -114,7 +158,7 @@ class PlannerViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = PlannerUiState(
-            weekDays = weekDays,
+            weekDays = initialWeekDays,
             filter = PlannerFilter.All,
             referenceDate = today,
             referenceTime = LocalTime.now(clock),
@@ -130,11 +174,99 @@ class PlannerViewModel(
         filterFlow.value = PlannerFilter.ByDate(date)
     }
 
-    fun toggleTaskCompletion(task: Task) {
+    fun previousWeek() {
+        shiftWeek(-1L)
+    }
+
+    fun nextWeek() {
+        shiftWeek(1L)
+    }
+
+    private fun shiftWeek(delta: Long) {
+        val nextOffset = weekOffsetFlow.value + delta
+        weekOffsetFlow.value = nextOffset
+        val currentFilter = filterFlow.value
+        if (currentFilter is PlannerFilter.ByDate) {
+            filterFlow.value = PlannerFilter.ByDate(currentFilter.date.plusWeeks(delta))
+        }
+    }
+
+    fun toggleItemCompletion(item: ScheduledTaskItem) {
         viewModelScope.launch {
             runCatching {
-                taskRepository.setTaskCompleted(task.id, !task.isCompleted)
+                val targetStatus = if (item.isCompleted || item.isSkipped) {
+                    OccurrenceStatus.PENDING
+                } else {
+                    OccurrenceStatus.COMPLETED
+                }
+                taskRepository.setOccurrenceStatus(
+                    seriesId = item.seriesId,
+                    originalDate = item.originalDate,
+                    status = targetStatus,
+                )
             }
+        }
+    }
+
+    fun skipOccurrence(item: ScheduledTaskItem) {
+        viewModelScope.launch {
+            runCatching {
+                val target = if (item.isSkipped) OccurrenceStatus.PENDING else OccurrenceStatus.SKIPPED
+                taskRepository.setOccurrenceStatus(
+                    seriesId = item.seriesId,
+                    originalDate = item.originalDate,
+                    status = target,
+                )
+            }
+        }
+    }
+
+    fun rescheduleOccurrence(
+        item: ScheduledTaskItem,
+        newDate: LocalDate,
+        newTime: LocalTime?,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                taskRepository.rescheduleOccurrence(
+                    seriesId = item.seriesId,
+                    originalDate = item.originalDate,
+                    newDate = newDate,
+                    newTime = newTime,
+                )
+            }
+        }
+    }
+
+    fun stopFutureOccurrences(item: ScheduledTaskItem) {
+        viewModelScope.launch {
+            runCatching {
+                taskRepository.stopFutureOccurrences(
+                    seriesId = item.seriesId,
+                    stopAfterDate = item.originalDate.minusDays(1),
+                )
+            }
+        }
+    }
+
+    fun deleteSeries(seriesId: Long) {
+        viewModelScope.launch {
+            runCatching {
+                taskRepository.deleteTask(seriesId)
+            }
+        }
+    }
+
+    private fun buildWeekStrip(referenceToday: LocalDate, weekOffset: Long): List<DayChipItem> {
+        val monday = referenceToday.with(DayOfWeek.MONDAY).plusWeeks(weekOffset)
+        return (0L..6L).map { offset ->
+            val date = monday.plusDays(offset)
+            DayChipItem(
+                date = date,
+                dayShort = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                dayNumber = date.dayOfMonth.toString(),
+                isToday = date == referenceToday,
+            )
         }
     }
 

@@ -1,0 +1,49 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Zayn: Olive skin, wavy espresso hair, Periwinkle headphones, Tangerine hoodie -->
+    <path android:fillColor="#FDEAE3" android:pathData="M0,0h120v120h-120z" />
+    <!-- Tangerine hoodie -->
+    <path
+        android:fillColor="#F16A43"
+        android:pathData="M18,120 C21,96 38,87 60,87 C82,87 99,96 102,120 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFDF8"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M52,98 L51,114 M68,98 L69,114" />
+    <!-- Neck -->
+    <path android:fillColor="#BE8660" android:pathData="M51,73 L69,73 L69,90 C69,95 51,95 51,90 Z" />
+    <!-- Headphone band behind top waves -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#777DE8"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round"
+        android:pathData="M33,55 C33,27 44,18 60,18 C76,18 87,27 87,55" />
+    <!-- Face -->
+    <path
+        android:fillColor="#CC956E"
+        android:pathData="M40,52 C40,35 49,29 60,29 C71,29 80,35 80,52 C80,69 71,79 60,79 C49,79 40,69 40,52 Z" />
+    <!-- Wavy hair front -->
+    <path
+        android:fillColor="#30211D"
+        android:pathData="M38,48 C38,31 48,23 60,23 C73,23 82,31 82,48 C77,40 70,37 64,39 C58,41 53,35 46,39 C42,41 40,44 38,48 Z" />
+    <!-- Headphone cups with Lime inner trim -->
+    <path android:fillColor="#777DE8" android:pathData="M29,46 C29,41 39,41 39,46 L39,65 C39,70 29,70 29,65 Z" />
+    <path android:fillColor="#777DE8" android:pathData="M81,46 C81,41 91,41 91,46 L91,65 C91,70 81,70 81,65 Z" />
+    <path android:fillColor="#D8F16A" android:pathData="M32,50 L35,50 L35,61 L32,61 Z M85,50 L88,50 L88,61 L85,61 Z" />
+    <!-- Expressive eyes & grin -->
+    <path android:fillColor="#1F1C1D" android:pathData="M48,54 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path android:fillColor="#1F1C1D" android:pathData="M67.4,54 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path android:fillColor="#B37D59" android:pathData="M59,54 L62,60 L58,61 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#543326"
+        android:strokeWidth="2.3"
+        android:strokeLineCap="round"
+        android:pathData="M53,66 Q60,72 67,65" />
+</vector>

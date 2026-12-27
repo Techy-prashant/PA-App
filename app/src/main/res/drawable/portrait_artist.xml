@@ -1,0 +1,45 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Clara: Auburn curls, Teal beret, Cream turtleneck & Coral scarf -->
+    <path android:fillColor="#DDF0F9" android:pathData="M0,0h120v120h-120z" />
+    <!-- Curly back auburn hair -->
+    <path
+        android:fillColor="#7B3529"
+        android:pathData="M31,52 C28,36 42,24 60,24 C78,24 92,36 89,52 C94,61 90,74 82,78 C72,82 48,82 38,78 C30,74 26,61 31,52 Z" />
+    <!-- Neck & turtleneck -->
+    <path android:fillColor="#F1C5B3" android:pathData="M51,72 L69,72 L69,90 L51,90 Z" />
+    <path
+        android:fillColor="#FFFDF8"
+        android:pathData="M18,120 C21,97 38,88 60,88 C82,88 99,97 102,120 Z" />
+    <!-- Coral scarf fold -->
+    <path
+        android:fillColor="#C64E49"
+        android:pathData="M43,87 Q60,97 77,87 L79,98 Q60,108 41,98 Z" />
+    <!-- Face -->
+    <path
+        android:fillColor="#F6D0C0"
+        android:pathData="M41,53 C41,37 49,30 60,30 C71,30 79,37 79,53 C79,68 71,78 60,78 C49,78 41,68 41,53 Z" />
+    <path android:fillColor="#ED9A8F" android:fillAlpha="0.45" android:pathData="M45,62 a4,2.8 0 1,0 8,0 a4,2.8 0 1,0 -8,0 M67,62 a4,2.8 0 1,0 8,0 a4,2.8 0 1,0 -8,0" />
+    <!-- Auburn curtain curls -->
+    <path
+        android:fillColor="#8C3E30"
+        android:pathData="M39,49 C40,34 50,27 61,27 C73,27 81,35 81,49 C74,41 66,39 60,41 C53,43 46,42 39,49 Z" />
+    <!-- Teal artist beret -->
+    <path
+        android:fillColor="#247E78"
+        android:pathData="M33,38 C32,22 50,15 69,18 C83,20 91,30 85,37 C72,33 47,33 33,38 Z" />
+    <path android:fillColor="#185B57" android:pathData="M58,13 L61,13 L61,18 L58,18 Z" />
+    <!-- Eyes & gentle smile -->
+    <path android:fillColor="#262224" android:pathData="M48.5,54 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path android:fillColor="#262224" android:pathData="M67,54 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path android:fillColor="#DFAF9C" android:pathData="M59,54 L62,60 L58,61 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B8645B"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:pathData="M54,67 Q60,72 66,67" />
+</vector>

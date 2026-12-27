@@ -1,0 +1,46 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Meera: Bronze skin, glossy top bun, peaceful eyes, teal wrap top -->
+    <path android:fillColor="#D9EEE4" android:pathData="M0,0h120v120h-120z" />
+    <!-- Top-knot hair bun -->
+    <path android:fillColor="#1E2028" android:pathData="M48,22 a12,11 0 1,0 24,0 a12,11 0 1,0 -24,0" />
+    <path android:fillColor="#D8F16A" android:pathData="M48,27 Q60,31 72,27 L71,30 Q60,34 49,30 Z" />
+    <!-- Back hair crown -->
+    <path android:fillColor="#22252F" android:pathData="M37,50 C37,33 47,26 60,26 C73,26 83,33 83,50 L83,63 L37,63 Z" />
+    <!-- Teal wrap top -->
+    <path
+        android:fillColor="#247E78"
+        android:pathData="M18,120 C21,96 38,87 60,87 C82,87 99,96 102,120 Z" />
+    <path android:fillColor="#1A5F5A" android:pathData="M46,89 L64,120 L58,120 L42,91 Z" />
+    <!-- Neck -->
+    <path android:fillColor="#B2744E" android:pathData="M51,73 L69,73 L69,90 C69,95 51,95 51,90 Z" />
+    <path android:fillColor="#9A5F3C" android:pathData="M51,76 Q60,84 69,76 L69,81 Q60,87 51,81 Z" />
+    <!-- Ears & small gold studs -->
+    <path android:fillColor="#AC6E48" android:pathData="M37,54 a4.5,6.5 0 1,0 9,0 a4.5,6.5 0 1,0 -9,0 M74,54 a4.5,6.5 0 1,0 9,0 a4.5,6.5 0 1,0 -9,0" />
+    <path android:fillColor="#F5C451" android:pathData="M39.5,60 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M76.5,60 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+    <!-- Face -->
+    <path
+        android:fillColor="#BD7E56"
+        android:pathData="M40,52 C40,35 49,29 60,29 C71,29 80,35 80,52 C80,68 71,78 60,78 C49,78 40,68 40,52 Z" />
+    <!-- Parted front hair -->
+    <path
+        android:fillColor="#22252F"
+        android:pathData="M39,47 C40,33 50,27 60,27 C70,27 80,33 81,47 C74,38 66,35 60,36 C54,35 46,38 39,47 Z" />
+    <!-- Calm happy curved eyes & serene smile -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#221D1D"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:pathData="M47,54 Q51,51 54.5,54 M65.5,54 Q69.5,51 73,54" />
+    <path android:fillColor="#A26642" android:pathData="M59,54 L62,60 L58,61 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#6E3B2B"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:pathData="M54,67 Q60,71 66,67" />
+</vector>

@@ -42,7 +42,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
-import `in`.prashant.paapp.core.data.model.Task
+import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
@@ -60,8 +60,8 @@ fun HomeScreen(
     onRefreshLocalContext: () -> Unit,
     onReplayOnboarding: () -> Unit,
     onDeleteProfileData: () -> Unit,
-    onToggleTaskCompletion: (Task) -> Unit,
-    onTaskClick: (Task) -> Unit,
+    onToggleTaskCompletion: (ScheduledTaskItem) -> Unit,
+    onTaskClick: (ScheduledTaskItem) -> Unit,
     onQuickAddTask: () -> Unit,
     onNavigateToPlanner: () -> Unit,
     onNavigateToActivity: () -> Unit,

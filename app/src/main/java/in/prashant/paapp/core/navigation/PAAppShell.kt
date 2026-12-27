@@ -53,6 +53,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import `in`.prashant.paapp.core.common.QuickCreateOption
+import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
@@ -63,9 +64,11 @@ import `in`.prashant.paapp.feature.home.HomeScreen
 import `in`.prashant.paapp.feature.home.HomeViewModel
 import `in`.prashant.paapp.feature.planner.PlannerScreen
 import `in`.prashant.paapp.feature.planner.PlannerViewModel
+import `in`.prashant.paapp.feature.planner.RecurringOccurrenceSheet
 import `in`.prashant.paapp.feature.planner.TaskEditorBottomSheet
 import `in`.prashant.paapp.feature.planner.TaskEditorViewModel
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +88,7 @@ fun PAAppShell(
 
     var showCreateSheet by rememberSaveable { mutableStateOf(false) }
     var showTaskEditor by rememberSaveable { mutableStateOf(false) }
+    var selectedOccurrenceItem by remember { mutableStateOf<ScheduledTaskItem?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
@@ -146,10 +150,14 @@ fun PAAppShell(
                     onRefreshLocalContext = { homeViewModel.refreshLocalContext(context) },
                     onReplayOnboarding = onReplayOnboarding,
                     onDeleteProfileData = homeViewModel::deleteProfileData,
-                    onToggleTaskCompletion = homeViewModel::toggleTaskCompletion,
-                    onTaskClick = { task ->
-                        taskEditorViewModel.startEdit(task)
-                        showTaskEditor = true
+                    onToggleTaskCompletion = homeViewModel::toggleItemCompletion,
+                    onTaskClick = { item ->
+                        if (item.isRecurring) {
+                            selectedOccurrenceItem = item
+                        } else {
+                            taskEditorViewModel.startEdit(item.sourceTask)
+                            showTaskEditor = true
+                        }
                     },
                     onQuickAddTask = {
                         taskEditorViewModel.startCreate(homeUiState.referenceDate)
@@ -170,11 +178,17 @@ fun PAAppShell(
                     uiState = plannerUiState,
                     onSelectAllFilter = plannerViewModel::selectAllFilter,
                     onSelectDateFilter = plannerViewModel::selectDateFilter,
-                    onTaskClick = { task ->
-                        taskEditorViewModel.startEdit(task)
-                        showTaskEditor = true
+                    onPreviousWeek = plannerViewModel::previousWeek,
+                    onNextWeek = plannerViewModel::nextWeek,
+                    onItemClick = { item ->
+                        if (item.isRecurring) {
+                            selectedOccurrenceItem = item
+                        } else {
+                            taskEditorViewModel.startEdit(item.sourceTask)
+                            showTaskEditor = true
+                        }
                     },
-                    onToggleTaskCompletion = plannerViewModel::toggleTaskCompletion,
+                    onToggleItemCompletion = plannerViewModel::toggleItemCompletion,
                     bottomContentPadding = bottomClearance,
                 )
             }
@@ -221,6 +235,26 @@ fun PAAppShell(
         }
     }
 
+    val occurrenceForSheet = selectedOccurrenceItem
+    if (occurrenceForSheet != null) {
+        RecurringOccurrenceSheet(
+            item = occurrenceForSheet,
+            referenceDate = remember { LocalDate.now() },
+            onToggleComplete = { plannerViewModel.toggleItemCompletion(occurrenceForSheet) },
+            onToggleSkip = { plannerViewModel.skipOccurrence(occurrenceForSheet) },
+            onReschedule = { newDate, newTime ->
+                plannerViewModel.rescheduleOccurrence(occurrenceForSheet, newDate, newTime)
+            },
+            onEditSeries = {
+                taskEditorViewModel.startEdit(occurrenceForSheet.sourceTask)
+                showTaskEditor = true
+            },
+            onStopFuture = { plannerViewModel.stopFutureOccurrences(occurrenceForSheet) },
+            onDeleteSeries = { plannerViewModel.deleteSeries(occurrenceForSheet.seriesId) },
+            onDismiss = { selectedOccurrenceItem = null },
+        )
+    }
+
     if (showTaskEditor) {
         val editorState by taskEditorViewModel.uiState.collectAsStateWithLifecycle()
         TaskEditorBottomSheet(
@@ -229,8 +263,14 @@ fun PAAppShell(
             onDescriptionChanged = taskEditorViewModel::onDescriptionChanged,
             onDateSelected = taskEditorViewModel::onDateSelected,
             onTimeSelected = taskEditorViewModel::onTimeSelected,
+            onRepeatTypeSelected = taskEditorViewModel::onRepeatTypeSelected,
+            onToggleRecurrenceWeekday = taskEditorViewModel::onToggleRecurrenceWeekday,
+            onRecurrenceEndDateSelected = taskEditorViewModel::onRecurrenceEndDateSelected,
             onCompletionChanged = taskEditorViewModel::onCompletionChanged,
             onSaveClick = taskEditorViewModel::saveTask,
+            onRequestStopFuture = taskEditorViewModel::requestStopFutureConfirmation,
+            onDismissStopFutureConfirmation = taskEditorViewModel::dismissStopFutureConfirmation,
+            onConfirmStopFuture = taskEditorViewModel::confirmStopFutureOccurrences,
             onRequestDelete = taskEditorViewModel::requestDeleteConfirmation,
             onDismissDeleteConfirmation = taskEditorViewModel::dismissDeleteConfirmation,
             onConfirmDelete = taskEditorViewModel::confirmDeleteTask,

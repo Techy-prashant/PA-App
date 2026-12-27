@@ -7,9 +7,11 @@ import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
+import `in`.prashant.paapp.core.data.model.OccurrenceStatus
 import `in`.prashant.paapp.core.data.model.PersonalGoal
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
-import `in`.prashant.paapp.core.data.model.Task
+import `in`.prashant.paapp.core.data.model.RecurrenceEngine
+import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.data.model.TodayTravelSnapshot
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.profile.PersonalisationDefaults
@@ -52,8 +54,8 @@ data class HomeUiState(
     val measurementSystem: MeasurementSystem = MeasurementSystem.METRIC,
     val personalGoals: Set<PersonalGoal> = emptySet(),
     val travelSnapshot: TodayTravelSnapshot = TodayTravelSnapshot(),
-    val nextUpcomingTask: Task? = null,
-    val upcomingTasks: List<Task> = emptyList(),
+    val nextUpcomingTask: ScheduledTaskItem? = null,
+    val upcomingTasks: List<ScheduledTaskItem> = emptyList(),
     val remainingUpcomingCount: Int = 0,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -78,15 +80,26 @@ class HomeViewModel(
 
     val uiState: StateFlow<HomeUiState> = combine(
         taskRepository.observeAllTasks(),
+        taskRepository.observeAllOccurrences(),
         userProfileRepository.userProfile,
         localAnchorState,
         permissionState,
-    ) { allTasks, profile, anchorResult, perms ->
+    ) { allTasks, allOccurrences, profile, anchorResult, perms ->
         val currentDate = LocalDate.now(clock)
         val currentTime = LocalTime.now(clock)
-        val todayTasks = allTasks.filter { it.scheduledDate == currentDate }
-        val totalToday = todayTasks.size
-        val completedToday = todayTasks.count { it.isCompleted }
+
+        val expanded = RecurrenceEngine.buildPlannerItems(
+            tasks = allTasks,
+            occurrences = allOccurrences,
+            referenceDate = currentDate,
+            pastDaysWindow = 7L,
+            futureDaysWindow = 14L,
+        )
+
+        // Exclude skipped occurrences from today's active target & count each recurring occurrence independently
+        val todayItems = expanded.filter { it.effectiveDate == currentDate && !it.isSkipped }
+        val totalToday = todayItems.size
+        val completedToday = todayItems.count { it.isCompleted }
         val fraction = if (totalToday == 0) 0f else completedToday.toFloat() / totalToday.toFloat()
         val progressLabel = when {
             totalToday == 0 -> "No tasks today"
@@ -94,10 +107,9 @@ class HomeViewModel(
             else -> "$completedToday of $totalToday done"
         }
 
-        val allUpcoming = allTasks.filterNot { it.isCompleted }
-        val overdueCount = allUpcoming.count { task ->
-            task.scheduledDate.isBefore(currentDate) ||
-                (task.scheduledDate == currentDate && task.scheduledTime?.isBefore(currentTime) == true)
+        val allUpcoming = expanded.filter { it.isActivePending }
+        val overdueCount = allUpcoming.count {
+            RecurrenceEngine.isItemOverdue(it, currentDate, currentTime)
         }
         val nextTask = allUpcoming.firstOrNull()
         val previewTasks = allUpcoming.take(4)
@@ -185,10 +197,15 @@ class HomeViewModel(
         }
     }
 
-    fun toggleTaskCompletion(task: Task) {
+    fun toggleItemCompletion(item: ScheduledTaskItem) {
         viewModelScope.launch {
             runCatching {
-                taskRepository.setTaskCompleted(task.id, !task.isCompleted)
+                val target = if (item.isCompleted) OccurrenceStatus.PENDING else OccurrenceStatus.COMPLETED
+                taskRepository.setOccurrenceStatus(
+                    seriesId = item.seriesId,
+                    originalDate = item.originalDate,
+                    status = target,
+                )
             }
         }
     }

@@ -1,0 +1,45 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Nova: Space Explorer portrait inside rounded open helmet collar -->
+    <path android:fillColor="#222646" android:pathData="M0,0h120v120h-120z" />
+    <!-- Subtle backdrop stars -->
+    <path android:fillColor="#D8F16A" android:pathData="M18,24 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M95,30 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0 M24,80 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0" />
+    <!-- Outer helmet rim -->
+    <path
+        android:fillColor="#F4F1E8"
+        android:pathData="M24,62 C24,33 39,18 60,18 C81,18 96,33 96,62 C96,80 86,93 60,93 C34,93 24,80 24,62 Z" />
+    <!-- Helmet inner charcoal lining -->
+    <path
+        android:fillColor="#2D324D"
+        android:pathData="M31,58 C31,37 43,25 60,25 C77,25 89,37 89,58 C89,75 79,85 60,85 C41,85 31,75 31,58 Z" />
+    <!-- Space suit shoulders -->
+    <path
+        android:fillColor="#EAE6DC"
+        android:pathData="M16,120 C18,96 36,87 60,87 C84,87 102,96 104,120 Z" />
+    <path
+        android:fillColor="#F16A43"
+        android:pathData="M39,92 Q60,104 81,92 L85,101 Q60,113 35,101 Z" />
+    <!-- Warm brown face & short fade -->
+    <path android:fillColor="#8C5939" android:pathData="M51,74 L69,74 L69,89 C69,93 51,93 51,89 Z" />
+    <path
+        android:fillColor="#A16A47"
+        android:pathData="M41,53 C41,37 49,31 60,31 C71,31 79,37 79,53 C79,68 71,78 60,78 C49,78 41,68 41,53 Z" />
+    <path
+        android:fillColor="#231B19"
+        android:pathData="M41,47 C41,34 49,29 60,29 C71,29 79,34 79,47 C74,40 67,38 60,38 C53,38 46,40 41,47 Z" />
+    <path android:fillColor="#1B1819" android:pathData="M49,54 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path android:fillColor="#1B1819" android:pathData="M66.4,54 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path android:fillColor="#845234" android:pathData="M59,54 L62,60 L58,61 Z" />
+    <path android:fillColor="#FFFDF8" android:pathData="M53,66 Q60,73 67,66 Q60,68 53,66 Z" />
+    <!-- Subtle visor gleam arc -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#9297F2"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M37,43 Q43,31 56,29" />
+</vector>

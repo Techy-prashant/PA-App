@@ -23,8 +23,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,7 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
 import `in`.prashant.paapp.core.data.DayChipItem
-import `in`.prashant.paapp.core.data.model.Task
+import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.PAAppIllustratedEmptyState
 import `in`.prashant.paapp.core.design.PAAppSectionHeader
 import `in`.prashant.paapp.core.design.PAAppSurfaceCard
@@ -59,25 +62,26 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @Composable
 fun PlannerScreen(
     uiState: PlannerUiState,
     onSelectAllFilter: () -> Unit,
     onSelectDateFilter: (LocalDate) -> Unit,
-    onTaskClick: (Task) -> Unit,
-    onToggleTaskCompletion: (Task) -> Unit,
+    onPreviousWeek: () -> Unit,
+    onNextWeek: () -> Unit,
+    onItemClick: (ScheduledTaskItem) -> Unit,
+    onToggleItemCompletion: (ScheduledTaskItem) -> Unit,
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 112.dp,
 ) {
     val filterRowState = rememberLazyListState()
 
-    LaunchedEffect(uiState.filter) {
+    LaunchedEffect(uiState.filter, uiState.weekDays) {
         if (uiState.filter is PlannerFilter.ByDate) {
             val idx = uiState.weekDays.indexOfFirst { it.date == uiState.filter.date }
             if (idx >= 0) {
-                filterRowState.animateScrollToItem(idx + 1)
+                filterRowState.animateScrollToItem(idx)
             }
         }
     }
@@ -123,24 +127,52 @@ fun PlannerScreen(
             }
 
             item(key = "planner_filter_strip") {
-                LazyRow(
-                    state = filterRowState,
-                    horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xxs),
                 ) {
-                    item(key = "filter_all") {
-                        AllFilterChip(
-                            selected = uiState.filter is PlannerFilter.All,
-                            onClick = onSelectAllFilter,
+                    AllFilterChip(
+                        selected = uiState.filter is PlannerFilter.All,
+                        onClick = onSelectAllFilter,
+                    )
+
+                    IconButton(
+                        onClick = onPreviousWeek,
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronLeft,
+                            contentDescription = "Previous week",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    items(
-                        items = uiState.weekDays,
-                        key = { it.date.toString() },
-                    ) { day ->
-                        DaySelectorChip(
-                            day = day,
-                            selected = uiState.filter is PlannerFilter.ByDate && uiState.filter.date == day.date,
-                            onClick = { onSelectDateFilter(day.date) },
+
+                    LazyRow(
+                        state = filterRowState,
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+                    ) {
+                        items(
+                            items = uiState.weekDays,
+                            key = { it.date.toString() },
+                        ) { day ->
+                            DaySelectorChip(
+                                day = day,
+                                selected = uiState.filter is PlannerFilter.ByDate && uiState.filter.date == day.date,
+                                onClick = { onSelectDateFilter(day.date) },
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onNextWeek,
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = "Next week",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -174,54 +206,92 @@ fun PlannerScreen(
             } else if (!uiState.isLoading) {
                 when (val filter = uiState.filter) {
                     PlannerFilter.All -> {
+                        val todayTimed = uiState.todayTasks.filter { it.effectiveTime != null }
+                        val todayUntimed = uiState.todayTasks.filter { it.effectiveTime == null }
                         taskSection(
-                            sectionKey = "today",
-                            title = "Today",
-                            tasks = uiState.todayTasks,
+                            sectionKey = "today_timed",
+                            title = if (todayUntimed.isEmpty()) "Today" else "Today · Timed",
+                            items = todayTimed,
                             referenceDate = uiState.referenceDate,
                             referenceTime = uiState.referenceTime,
-                            onTaskClick = onTaskClick,
-                            onToggleTaskCompletion = onToggleTaskCompletion,
+                            onItemClick = onItemClick,
+                            onToggleItemCompletion = onToggleItemCompletion,
+                        )
+                        taskSection(
+                            sectionKey = "today_untimed",
+                            title = if (todayTimed.isEmpty()) "Today" else "Today · Any time",
+                            items = todayUntimed,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onItemClick = onItemClick,
+                            onToggleItemCompletion = onToggleItemCompletion,
                         )
                         taskSection(
                             sectionKey = "upcoming",
                             title = "Upcoming",
-                            tasks = uiState.upcomingTasks,
+                            items = uiState.upcomingTasks,
                             referenceDate = uiState.referenceDate,
                             referenceTime = uiState.referenceTime,
-                            onTaskClick = onTaskClick,
-                            onToggleTaskCompletion = onToggleTaskCompletion,
+                            onItemClick = onItemClick,
+                            onToggleItemCompletion = onToggleItemCompletion,
                         )
                         taskSection(
                             sectionKey = "completed",
                             title = "Completed",
-                            tasks = uiState.completedTasks,
+                            items = uiState.completedTasks,
                             referenceDate = uiState.referenceDate,
                             referenceTime = uiState.referenceTime,
-                            onTaskClick = onTaskClick,
-                            onToggleTaskCompletion = onToggleTaskCompletion,
+                            onItemClick = onItemClick,
+                            onToggleItemCompletion = onToggleItemCompletion,
+                        )
+                        taskSection(
+                            sectionKey = "skipped",
+                            title = "Skipped",
+                            items = uiState.skippedTasks,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onItemClick = onItemClick,
+                            onToggleItemCompletion = onToggleItemCompletion,
                         )
                     }
 
                     is PlannerFilter.ByDate -> {
                         val dateLabel = TaskDateTimeUtils.formatDueDate(filter.date, uiState.referenceDate)
                         taskSection(
-                            sectionKey = "date_active",
-                            title = dateLabel,
-                            tasks = uiState.filteredActiveTasks,
+                            sectionKey = "date_timed",
+                            title = "$dateLabel · Timed",
+                            items = uiState.filteredTimedTasks,
                             referenceDate = uiState.referenceDate,
                             referenceTime = uiState.referenceTime,
-                            onTaskClick = onTaskClick,
-                            onToggleTaskCompletion = onToggleTaskCompletion,
+                            onItemClick = onItemClick,
+                            onToggleItemCompletion = onToggleItemCompletion,
+                        )
+                        taskSection(
+                            sectionKey = "date_untimed",
+                            title = if (uiState.filteredTimedTasks.isEmpty()) dateLabel else "Any time",
+                            items = uiState.filteredUntimedTasks,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onItemClick = onItemClick,
+                            onToggleItemCompletion = onToggleItemCompletion,
                         )
                         taskSection(
                             sectionKey = "date_completed",
                             title = "Completed",
-                            tasks = uiState.filteredCompletedTasks,
+                            items = uiState.filteredCompletedTasks,
                             referenceDate = uiState.referenceDate,
                             referenceTime = uiState.referenceTime,
-                            onTaskClick = onTaskClick,
-                            onToggleTaskCompletion = onToggleTaskCompletion,
+                            onItemClick = onItemClick,
+                            onToggleItemCompletion = onToggleItemCompletion,
+                        )
+                        taskSection(
+                            sectionKey = "date_skipped",
+                            title = "Skipped",
+                            items = uiState.filteredSkippedTasks,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onItemClick = onItemClick,
+                            onToggleItemCompletion = onToggleItemCompletion,
                         )
                     }
                 }
@@ -291,31 +361,31 @@ private fun LiveLocalClockPill() {
 private fun LazyListScope.taskSection(
     sectionKey: String,
     title: String,
-    tasks: List<Task>,
+    items: List<ScheduledTaskItem>,
     referenceDate: LocalDate,
     referenceTime: LocalTime,
-    onTaskClick: (Task) -> Unit,
-    onToggleTaskCompletion: (Task) -> Unit,
+    onItemClick: (ScheduledTaskItem) -> Unit,
+    onToggleItemCompletion: (ScheduledTaskItem) -> Unit,
 ) {
-    if (tasks.isEmpty()) return
+    if (items.isEmpty()) return
 
     item(key = "header_$sectionKey") {
         PAAppSectionHeader(
             title = title,
-            subtitle = "${tasks.size} task${if (tasks.size == 1) "" else "s"}",
+            subtitle = "${items.size} task${if (items.size == 1) "" else "s"}",
         )
     }
 
     items(
-        items = tasks,
-        key = { "${sectionKey}_${it.id}" },
-    ) { task ->
+        items = items,
+        key = { "${sectionKey}_${it.stableKey}" },
+    ) { item ->
         TaskRowCard(
-            task = task,
+            item = item,
             referenceDate = referenceDate,
             referenceTime = referenceTime,
-            onToggleComplete = { onToggleTaskCompletion(task) },
-            onClick = { onTaskClick(task) },
+            onToggleComplete = { onToggleItemCompletion(item) },
+            onClick = { onItemClick(item) },
         )
     }
 }

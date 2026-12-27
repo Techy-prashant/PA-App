@@ -64,8 +64,8 @@ private val BackdropSage = Color(0xFFD8ECD2)
 private val BackdropSpace = Color(0xFF1F2447)
 
 /**
- * Renders official Google Noto Color Emoji 512px illustrations (Apache 2.0) inside
- * brand-harmonized circular badges with subtle surface framing.
+ * Renders original Gmail-inspired vector human portraits (`People`) edge-to-edge
+ * inside circular frames, alongside existing Animal and World illustrations.
  */
 @Composable
 fun IllustratedAvatarCanvas(
@@ -73,8 +73,11 @@ fun IllustratedAvatarCanvas(
     size: Dp = 44.dp,
     modifier: Modifier = Modifier,
 ) {
+    val isHumanPortrait = avatar.category == AvatarCategory.COMPANIONS
     Surface(
-        modifier = modifier.size(size),
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape),
         shape = CircleShape,
         color = avatarBackdrop(avatar),
         border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
@@ -82,13 +85,13 @@ fun IllustratedAvatarCanvas(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(size * 0.12f),
+                .then(if (isHumanPortrait) Modifier else Modifier.padding(size * 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
             Image(
                 painter = painterResource(id = avatarDrawableRes(avatar)),
                 contentDescription = null,
-                contentScale = ContentScale.Fit,
+                contentScale = if (isHumanPortrait) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -145,7 +148,7 @@ fun AvatarGalleryDialog(
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            text = "${ProfileAvatar.entries.size} official Google Noto illustrations",
+                            text = "${ProfileAvatar.entries.size} illustrated portraits & companions",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -311,14 +314,18 @@ private fun GalleryFilterPill(
 
 @DrawableRes
 private fun avatarDrawableRes(avatar: ProfileAvatar): Int = when (avatar) {
+    ProfileAvatar.PLANNER_PIP -> R.drawable.portrait_aria
+    ProfileAvatar.RUNNER_PIP -> R.drawable.portrait_kai
+    ProfileAvatar.ASTRO_EXPLORER -> R.drawable.portrait_astro
+    ProfileAvatar.MUSIC_BEATS -> R.drawable.portrait_vibe
+    ProfileAvatar.COZY_SCHOLAR -> R.drawable.portrait_artist
+    ProfileAvatar.ZEN_MIND -> R.drawable.portrait_zen
+    ProfileAvatar.MAYA_PORTRAIT -> R.drawable.portrait_maya
+    ProfileAvatar.DEV_PORTRAIT -> R.drawable.portrait_dev
+    ProfileAvatar.HANA_PORTRAIT -> R.drawable.portrait_hana
+    ProfileAvatar.SAM_PORTRAIT -> R.drawable.portrait_sam
     ProfileAvatar.SUNNY_PIP -> R.drawable.avatar_sunny
-    ProfileAvatar.PLANNER_PIP -> R.drawable.avatar_planner
-    ProfileAvatar.RUNNER_PIP -> R.drawable.avatar_sprinter
-    ProfileAvatar.ASTRO_EXPLORER -> R.drawable.avatar_astro
-    ProfileAvatar.MUSIC_BEATS -> R.drawable.avatar_vibe
-    ProfileAvatar.COZY_SCHOLAR -> R.drawable.avatar_artist
     ProfileAvatar.BOT_BUDDY -> R.drawable.avatar_bot
-    ProfileAvatar.ZEN_MIND -> R.drawable.avatar_zen
     ProfileAvatar.FOREST_FOX -> R.drawable.avatar_fox
     ProfileAvatar.SHIBA_PUP -> R.drawable.avatar_shiba
     ProfileAvatar.CALM_CAT -> R.drawable.avatar_cat
@@ -338,14 +345,18 @@ private fun avatarDrawableRes(avatar: ProfileAvatar): Int = when (avatar) {
 }
 
 private fun avatarBackdrop(avatar: ProfileAvatar): Color = when (avatar) {
-    ProfileAvatar.SUNNY_PIP -> BackdropSunlit
     ProfileAvatar.PLANNER_PIP -> BackdropLavender
     ProfileAvatar.RUNNER_PIP -> BackdropMint
     ProfileAvatar.ASTRO_EXPLORER -> BackdropSpace
     ProfileAvatar.MUSIC_BEATS -> BackdropPeach
     ProfileAvatar.COZY_SCHOLAR -> BackdropSky
-    ProfileAvatar.BOT_BUDDY -> BackdropLavender
     ProfileAvatar.ZEN_MIND -> BackdropMint
+    ProfileAvatar.MAYA_PORTRAIT -> BackdropSunlit
+    ProfileAvatar.DEV_PORTRAIT -> BackdropSky
+    ProfileAvatar.HANA_PORTRAIT -> BackdropPeach
+    ProfileAvatar.SAM_PORTRAIT -> BackdropSage
+    ProfileAvatar.SUNNY_PIP -> BackdropSunlit
+    ProfileAvatar.BOT_BUDDY -> BackdropLavender
     ProfileAvatar.FOREST_FOX -> BackdropSage
     ProfileAvatar.SHIBA_PUP -> BackdropSky
     ProfileAvatar.CALM_CAT -> BackdropPeach

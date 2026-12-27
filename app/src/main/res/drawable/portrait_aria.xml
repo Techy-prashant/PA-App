@@ -1,0 +1,61 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Aria: Sleek bob, round spectacles, Periwinkle sweater -->
+    <path
+        android:fillColor="#E9ECFF"
+        android:pathData="M0,0h120v120h-120z" />
+    <!-- Back hair bob -->
+    <path
+        android:fillColor="#3A2622"
+        android:pathData="M31,52 C30,30 43,19 60,19 C77,19 90,30 89,52 L92,79 C84,84 36,84 28,79 Z" />
+    <!-- Shoulders & sweater -->
+    <path
+        android:fillColor="#777DE8"
+        android:pathData="M18,120 C20,97 37,87 60,87 C83,87 100,97 102,120 Z" />
+    <!-- Shirt collar triangle -->
+    <path
+        android:fillColor="#FFFDF8"
+        android:pathData="M48,88 L60,104 L72,88 Z" />
+    <!-- Neck & chin shadow -->
+    <path
+        android:fillColor="#F1C2A0"
+        android:pathData="M51,73 L69,73 L69,91 C69,96 51,96 51,91 Z" />
+    <path
+        android:fillColor="#DFAC88"
+        android:pathData="M51,76 Q60,85 69,76 L69,82 Q60,88 51,82 Z" />
+    <!-- Ears -->
+    <path android:fillColor="#EEBA96" android:pathData="M37,54 a5,7 0 1,0 10,0 a5,7 0 1,0 -10,0" />
+    <path android:fillColor="#EEBA96" android:pathData="M73,54 a5,7 0 1,0 10,0 a5,7 0 1,0 -10,0" />
+    <!-- Head -->
+    <path
+        android:fillColor="#F5C9A8"
+        android:pathData="M40,51 C40,34 49,28 60,28 C71,28 80,34 80,51 C80,68 71,79 60,79 C49,79 40,68 40,51 Z" />
+    <!-- Warm cheek blush & subtle nose bridge -->
+    <path android:fillColor="#EE9B82" android:fillAlpha="0.45" android:pathData="M44,61 a4.5,3 0 1,0 9,0 a4.5,3 0 1,0 -9,0" />
+    <path android:fillColor="#EE9B82" android:fillAlpha="0.45" android:pathData="M67,61 a4.5,3 0 1,0 9,0 a4.5,3 0 1,0 -9,0" />
+    <path
+        android:fillColor="#DDA783"
+        android:pathData="M59,53 L62,60 L58,61 Z" />
+    <!-- Forehead sweeping fringe -->
+    <path
+        android:fillColor="#472F2A"
+        android:pathData="M38,48 C39,29 51,23 64,24 C76,25 83,35 81,48 C74,38 66,35 55,39 C47,42 41,45 38,48 Z" />
+    <!-- Eyes & gentle smile -->
+    <path android:fillColor="#23252C" android:pathData="M48,54 a2.4,2.7 0 1,0 4.8,0 a2.4,2.7 0 1,0 -4.8,0" />
+    <path android:fillColor="#23252C" android:pathData="M67.2,54 a2.4,2.7 0 1,0 4.8,0 a2.4,2.7 0 1,0 -4.8,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2C3246"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round"
+        android:pathData="M45,54 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0 M62,54 a6.5,6.5 0 1,0 13,0 a6.5,6.5 0 1,0 -13,0 M58,53.5 L62,53.5" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B86B56"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M54,67 Q60,72 66,67" />
+</vector>

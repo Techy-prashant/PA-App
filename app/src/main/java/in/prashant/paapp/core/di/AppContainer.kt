@@ -30,7 +30,10 @@ class DefaultAppContainer(
     }
 
     override val taskRepository: TaskRepository by lazy {
-        OfflineTaskRepository(taskDao = database.taskDao())
+        OfflineTaskRepository(
+            taskDao = database.taskDao(),
+            taskOccurrenceDao = database.taskOccurrenceDao(),
+        )
     }
 
     override val userPreferencesRepository: UserPreferencesRepository by lazy {

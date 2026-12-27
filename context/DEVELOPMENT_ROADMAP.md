@@ -42,12 +42,18 @@
 
 **Acceptance Criteria:** All unit, Room, Compose UI, lint, and emulator visual checks pass.
 
-## Phase 04: Timetable, Recurring Schedules, Reminders & Focus Alarms
-**Objective:** Extend Planner with recurring rules, gentle reminders, and dedicated alarms (`AlarmManager`, notification channels, reboot rescheduling).
+## Phase 04: Timetable, Recurring Tasks & Human Portrait Refinements *(Completed)*
+**Objective:** Extend Planner and Home with chronological timetable ordering, weekly recurring schedules, independent occurrence management, and original human avatar portraits.
+- Implemented Room v2 (`PAAppDatabase` `version = 2` with explicit `MIGRATION_1_2`) adding weekly recurrence rule fields on `tasks` and `task_occurrences` (`UNIQUE(task_id, original_date)`, `ON DELETE CASCADE`) without pre-inserting future rows.
+- Implemented deterministic `RecurrenceEngine` handling week/month/year boundaries, leap years, timed-before-untimed ordering, occurrence complete/skip/reschedule overrides, series edits, and stopping future occurrences while keeping completed history.
+- Integrated recurring occurrences cleanly into `PlannerViewModel`/`PlannerScreen`, `HomeViewModel`, `TaskEditorBottomSheet`, and `RecurringOccurrenceSheet`.
+- Replaced emoji-like human profile avatars with 10 original Gmail-inspired VectorDrawable portraits (`portrait_*.xml`) while preserving Animals & World categories.
+
+**Acceptance Criteria:** Room `1 -> 2` migration test, recurrence/occurrence unit & Compose UI tests, lint, debug build, and emulator walkthrough pass cleanly.
 
 ---
 
-## Phase 03: Reminders, Focus Alarms & Notification Reliability
+## Phase 05: Reminders, Focus Alarms & Notification Reliability
 **Objective:** Implement gentle reminders and dedicated alarms with `AlarmManager`, notification channels, and reboot rescheduling.
 - Implement Android 13+ notification and exact-alarm permission flows with clear rationales.
 - Support snooze/dismiss and optional accountability challenge (opt-in, on-device, accessible fallback).

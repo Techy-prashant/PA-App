@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Kai: Athletic runner, olive-tan skin, Lime headband, Teal jacket -->
+    <path android:fillColor="#DFF2EB" android:pathData="M0,0h120v120h-120z" />
+    <!-- Teal athletic track jacket -->
+    <path
+        android:fillColor="#247E78"
+        android:pathData="M18,120 C21,96 38,87 60,87 C82,87 99,96 102,120 Z" />
+    <path
+        android:fillColor="#D8F16A"
+        android:pathData="M58,92 L62,92 L62,120 L58,120 Z" />
+    <path
+        android:fillColor="#FFFDF8"
+        android:pathData="M49,87 L60,101 L71,87 Z" />
+    <!-- Neck -->
+    <path android:fillColor="#D8A071" android:pathData="M51,73 L69,73 L69,90 C69,95 51,95 51,90 Z" />
+    <path android:fillColor="#C1895B" android:pathData="M51,76 Q60,84 69,76 L69,81 Q60,87 51,81 Z" />
+    <!-- Ears -->
+    <path android:fillColor="#D19868" android:pathData="M37,55 a4.8,6.5 0 1,0 9.6,0 a4.8,6.5 0 1,0 -9.6,0" />
+    <path android:fillColor="#D19868" android:pathData="M73.4,55 a4.8,6.5 0 1,0 9.6,0 a4.8,6.5 0 1,0 -9.6,0" />
+    <!-- Face -->
+    <path
+        android:fillColor="#E1AB7D"
+        android:pathData="M40,51 C40,34 49,28 60,28 C71,28 80,34 80,51 C80,68 71,79 60,79 C49,79 40,68 40,51 Z" />
+    <!-- Windswept spiky hair above headband -->
+    <path
+        android:fillColor="#26252B"
+        android:pathData="M38,44 C36,28 48,18 62,19 C73,19 83,26 83,38 C76,34 70,35 62,34 C53,33 45,38 38,44 Z" />
+    <path
+        android:fillColor="#26252B"
+        android:pathData="M52,21 L60,14 L63,21 L72,16 L71,24 Z" />
+    <!-- Bright Lime sport headband -->
+    <path
+        android:fillColor="#D8F16A"
+        android:pathData="M39,37 C46,33 74,33 81,37 L81,43 C74,40 46,40 39,43 Z" />
+    <!-- Brows, eyes, subtle nose & wide smile -->
+    <path android:fillColor="#00000000" android:strokeColor="#26252B" android:strokeWidth="2.0" android:strokeLineCap="round" android:pathData="M47,48 Q51,46 54,48 M66,48 Q70,46 73,48" />
+    <path android:fillColor="#1E2025" android:pathData="M48,54 a2.4,2.6 0 1,0 4.8,0 a2.4,2.6 0 1,0 -4.8,0" />
+    <path android:fillColor="#1E2025" android:pathData="M67.2,54 a2.4,2.6 0 1,0 4.8,0 a2.4,2.6 0 1,0 -4.8,0" />
+    <path android:fillColor="#C68D61" android:pathData="M59,54 L62,60 L58,61 Z" />
+    <path
+        android:fillColor="#FFFDF8"
+        android:pathData="M52,65 Q60,74 68,65 Q60,67 52,65 Z" />
+</vector>

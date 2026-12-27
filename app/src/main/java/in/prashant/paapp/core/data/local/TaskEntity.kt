@@ -4,6 +4,8 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import `in`.prashant.paapp.core.data.model.RecurrenceBitmask
+import `in`.prashant.paapp.core.data.model.RepeatType
 import `in`.prashant.paapp.core.data.model.Task
 import java.time.LocalDate
 import java.time.LocalTime
@@ -30,6 +32,14 @@ data class TaskEntity(
     val createdAt: Long,
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long,
+    @ColumnInfo(name = "repeat_type", defaultValue = "NONE")
+    val repeatType: RepeatType = RepeatType.NONE,
+    @ColumnInfo(name = "recurrence_weekdays", defaultValue = "0")
+    val recurrenceWeekdays: Int = 0,
+    @ColumnInfo(name = "recurrence_start_date")
+    val recurrenceStartDate: LocalDate? = null,
+    @ColumnInfo(name = "recurrence_end_date")
+    val recurrenceEndDate: LocalDate? = null,
 )
 
 fun TaskEntity.toDomain(): Task = Task(
@@ -41,6 +51,10 @@ fun TaskEntity.toDomain(): Task = Task(
     isCompleted = isCompleted,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    repeatType = repeatType,
+    recurrenceWeekdays = RecurrenceBitmask.decode(recurrenceWeekdays),
+    recurrenceStartDate = recurrenceStartDate ?: scheduledDate,
+    recurrenceEndDate = recurrenceEndDate,
 )
 
 fun Task.toEntity(): TaskEntity = TaskEntity(
@@ -52,4 +66,12 @@ fun Task.toEntity(): TaskEntity = TaskEntity(
     isCompleted = isCompleted,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    repeatType = repeatType,
+    recurrenceWeekdays = if (repeatType == RepeatType.WEEKLY) {
+        RecurrenceBitmask.encode(recurrenceWeekdays)
+    } else {
+        0
+    },
+    recurrenceStartDate = if (repeatType == RepeatType.WEEKLY) recurrenceStartDate else null,
+    recurrenceEndDate = if (repeatType == RepeatType.WEEKLY) recurrenceEndDate else null,
 )

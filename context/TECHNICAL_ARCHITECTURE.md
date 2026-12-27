@@ -78,10 +78,13 @@ The approved visual direction is warm, playful and minimal, with Warm Cream (`#F
 
 ## 5. Persistence and offline-first behaviour
 
-Current local-first persistence baseline (Phase 02):
+Current local-first persistence baseline (Phase 04):
 
-- **Room (`2.8.5` via KSP `2.3.16`):** `PAAppDatabase` (`version = 1`, `exportSchema = true`, no `fallbackToDestructiveMigration`), `TaskEntity` (`tasks` table with `scheduled_date`/`scheduled_time` and `is_completed` indexes), `RoomTypeConverters` (`LocalDate` ISO-8601 string, `LocalTime` seconds-of-day), `TaskDao`, and `OfflineTaskRepository`.
-- **DataStore Preferences (`1.3.0`):** `DataStoreUserPreferencesRepository` (`pa_app_preferences`) persisting `ThemeMode` (`SYSTEM`, `LIGHT`, `DARK`), collected via `MainViewModel` with an initial `Loading` state to avoid theme flicker on app launch.
+- **Room (`2.8.5` via KSP `2.3.16`):** `PAAppDatabase` (`version = 2`, `exportSchema = true` in `app/schemas/`, explicit `MIGRATION_1_2` with no destructive fallback).
+  - `TaskEntity` (`tasks`): one-time tasks and `WEEKLY` recurring series definitions (`repeat_type`, `recurrence_weekdays` bitmask, `recurrence_start_date`, `recurrence_end_date`).
+  - `TaskOccurrenceEntity` (`task_occurrences`, FK `ON DELETE CASCADE`, `UNIQUE(task_id, original_date)`): stores only per-occurrence state overrides (`PENDING`, `COMPLETED`, `SKIPPED`), `rescheduled_date`, and `rescheduled_time`.
+  - `RecurrenceEngine` expands series rules dynamically across date ranges in chronological order (timed tasks ascending first, then untimed).
+- **DataStore Preferences (`1.3.0`):** `DataStoreUserPreferencesRepository` (`pa_app_preferences`) and `DataStoreUserProfileRepository` (`pa_app_profile`) persisting theme and local personalisation profile.
 - No account or cloud backend required.
 
 Future entities (only added in their respective scoped phases):

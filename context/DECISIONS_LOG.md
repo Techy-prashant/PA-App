@@ -86,6 +86,15 @@
   - Expand `PersonalisationDefaults.buildPersonalGreeting` to **48 unique conversational time-based prompts** across 6 time frames (`00:00–04:59` late night questions such as `"Still up?"`, `"Don't wanna sleep?"`, `"Hustlin' tonight?"`, early morning, morning, afternoon, evening, and wind-down), rotating cleanly per session launch and on tap.
 - **Rationale:** Eliminates duplicate creation affordances, upgrades avatar craft with verified Apache 2.0 Google illustrations, and keeps Home greetings engaging without repetition.
 
+### DEC-011 — Room v2 Recurrence Schema, Dynamic Occurrence Expansion & Original Human Portrait Vectors
+- **Date:** 2026-12-28
+- **Status:** Approved / Implemented
+- **Decision:**
+  - Upgrade `PAAppDatabase` to `version = 2` via explicit non-destructive `MIGRATION_1_2` (`ALTER TABLE tasks` with `repeat_type`, `recurrence_weekdays` bitmask, `recurrence_start_date`, `recurrence_end_date`, plus `task_occurrences` table with `FOREIGN KEY ON DELETE CASCADE` and `UNIQUE(task_id, original_date)`).
+  - Expand recurring series dynamically over requested date ranges via `RecurrenceEngine` (sorting timed items chronologically before untimed items) instead of inserting future occurrence rows into SQLite; persist only per-occurrence status (`COMPLETED`, `SKIPPED`) and date/time reschedules cleanly in `task_occurrences`.
+  - Replace emoji human PFP artwork with 10 original multi-layer VectorDrawable human character portraits (`res/drawable/portrait_*.xml`, inspired by expressive flat portrait proportions without proprietary copying or black stroke outlines), preserving existing `ProfileAvatar` enum identifiers and Animal/World badges.
+- **Rationale:** Guarantees lossless v1 -> v2 upgrades, true occurrence independence across leap-year/month/year boundaries, zero future-row database bloat, and cohesive original human PFP illustrations.
+
 ---
 
 ## Remaining Open Decisions (Deferred to Future Phases)

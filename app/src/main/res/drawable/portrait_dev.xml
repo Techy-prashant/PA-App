@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Dev: Warm caramel skin, short trimmed beard, Periwinkle cap, Teal varsity jacket -->
+    <path android:fillColor="#DFEEFC" android:pathData="M0,0h120v120h-120z" />
+    <!-- Varsity jacket + cream center tee -->
+    <path android:fillColor="#247E78" android:pathData="M18,120 C21,96 38,87 60,87 C82,87 99,96 102,120 Z" />
+    <path android:fillColor="#FFFDF8" android:pathData="M46,88 L52,120 L68,120 L74,88 Z" />
+    <!-- Neck -->
+    <path android:fillColor="#B27650" android:pathData="M51,73 L69,73 L69,90 C69,94 51,94 51,90 Z" />
+    <path android:fillColor="#9B633F" android:pathData="M51,76 Q60,84 69,76 L69,81 Q60,87 51,81 Z" />
+    <!-- Ears -->
+    <path android:fillColor="#B0744F" android:pathData="M37,54 a4.8,6.5 0 1,0 9.6,0 a4.8,6.5 0 1,0 -9.6,0 M73.4,54 a4.8,6.5 0 1,0 9.6,0 a4.8,6.5 0 1,0 -9.6,0" />
+    <!-- Face -->
+    <path
+        android:fillColor="#C2845C"
+        android:pathData="M40,52 C40,35 49,29 60,29 C71,29 80,35 80,52 C80,68 71,78 60,78 C49,78 40,68 40,52 Z" />
+    <!-- Short beard contour -->
+    <path
+        android:fillColor="#2A2220"
+        android:fillAlpha="0.90"
+        android:pathData="M41,58 C42,72 50,79 60,79 C70,79 78,72 79,58 L77,58 C75,66 69,71 60,71 C51,71 45,66 43,58 Z" />
+    <!-- Periwinkle cap + brim -->
+    <path
+        android:fillColor="#777DE8"
+        android:pathData="M38,41 C38,24 49,19 60,19 C71,19 82,24 82,41 Z" />
+    <path
+        android:fillColor="#575DC9"
+        android:pathData="M37,39 Q60,34 89,40 Q86,45 78,43 Q58,39 37,43 Z" />
+    <!-- Eyes & confident smile -->
+    <path android:fillColor="#1E1B1B" android:pathData="M48.5,52 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path android:fillColor="#1E1B1B" android:pathData="M67,52 a2.3,2.5 0 1,0 4.6,0 a2.3,2.5 0 1,0 -4.6,0" />
+    <path android:fillColor="#A76D48" android:pathData="M59,52 L62,58 L58,59 Z" />
+    <path android:fillColor="#FFFDF8" android:pathData="M53,64 Q60,70 67,64 Q60,66 53,64 Z" />
+</vector>
