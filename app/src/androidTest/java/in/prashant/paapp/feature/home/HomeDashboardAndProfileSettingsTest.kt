@@ -3,10 +3,12 @@ package `in`.prashant.paapp.feature.home
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.Room
@@ -30,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -126,6 +129,8 @@ class HomeDashboardAndProfileSettingsTest {
         }
         composeRule.onNodeWithText("Run").assertIsDisplayed()
         composeRule.onNodeWithText("Ride").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Mountain View").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Enable location").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithText("ACHIEVED").assertIsDisplayed()
         composeRule.onNodeWithText("0/1").assertIsDisplayed()
         composeRule.onNodeWithText("STEPS").assertIsDisplayed()
@@ -137,6 +142,11 @@ class HomeDashboardAndProfileSettingsTest {
 
         // Open Profile & Settings studio
         composeRule.onNodeWithContentDescription("Profile and settings").performClick()
+
+        // Open full 18-avatar gallery, filter by Creatures, and pick Fox
+        composeRule.onNodeWithText("Browse (18)").performScrollTo().performClick()
+        composeRule.onNodeWithText("Creatures").performClick()
+        composeRule.onNodeWithText("Fox").performClick()
 
         // Switch daily target to Distance (km) and choose 8 km preset, then tap Update profile
         composeRule.onNodeWithText("Distance").performScrollTo().performClick()
@@ -155,12 +165,14 @@ class HomeDashboardAndProfileSettingsTest {
         runBlocking {
             val updated = withTimeout(5_000) {
                 profileRepo.userProfile.first {
-                    it.dailyGoalType == DailyGoalType.DISTANCE_KM &&
+                    it.avatar == ProfileAvatar.FOREST_FOX &&
+                        it.dailyGoalType == DailyGoalType.DISTANCE_KM &&
                         it.dailyDistanceGoalKm == 8.0f &&
                         it.plannerNotificationType == PlannerNotificationType.PRIORITY_PING &&
                         it.localDataRetention == LocalDataRetention.TWO_YEARS
                 }
             }
+            assertEquals(ProfileAvatar.FOREST_FOX, updated.avatar)
             assertEquals(DailyGoalType.DISTANCE_KM, updated.dailyGoalType)
             assertEquals(8.0f, updated.dailyDistanceGoalKm, 0.01f)
             assertEquals(LocalDataRetention.TWO_YEARS, updated.localDataRetention)

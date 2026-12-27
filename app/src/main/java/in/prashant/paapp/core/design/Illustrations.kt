@@ -429,32 +429,11 @@ fun ProfileAvatarBadge(
     size: Dp = 44.dp,
     modifier: Modifier = Modifier,
 ) {
-    val ink = PAAppTheme.colors.illustrationInk
-    val fill = when (avatar) {
-        ProfileAvatar.SUNNY_PIP -> Lime
-        ProfileAvatar.PLANNER_PIP -> PeriwinkleLight
-        ProfileAvatar.RUNNER_PIP -> TealLight
-        ProfileAvatar.FOCUS_OWL -> TangerineLight
-        ProfileAvatar.MORNING_CUP -> WarmSand
-        ProfileAvatar.SPARK_STAR -> PeriwinkleSoftLight
-    }
-
-    Canvas(modifier = modifier.size(size)) {
-        val w = this.size.width
-        val stroke = Stroke(width = w * 0.05f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawCircle(color = fill, radius = w * 0.45f)
-        drawCircle(color = ink, radius = w * 0.45f, style = stroke)
-
-        // Minimal friendly face inside avatar badge
-        val eyeColor = if (fill == PeriwinkleLight || fill == TealLight) WarmIvory else ink
-        drawCircle(color = eyeColor, radius = w * 0.055f, center = Offset(w * 0.38f, w * 0.45f))
-        drawCircle(color = eyeColor, radius = w * 0.055f, center = Offset(w * 0.62f, w * 0.45f))
-        val smile = Path().apply {
-            moveTo(w * 0.40f, w * 0.58f)
-            quadraticTo(w * 0.50f, w * 0.68f, w * 0.60f, w * 0.58f)
-        }
-        drawPath(smile, color = eyeColor, style = stroke)
-    }
+    IllustratedAvatarCanvas(
+        avatar = avatar,
+        size = size,
+        modifier = modifier,
+    )
 }
 
 private fun DrawScope.drawPipBody(

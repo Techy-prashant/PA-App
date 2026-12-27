@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -78,6 +80,7 @@ import `in`.prashant.paapp.core.data.model.ActivityPreference
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.PersonalGoal
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
+import `in`.prashant.paapp.core.design.AvatarGalleryDialog
 import `in`.prashant.paapp.core.design.CelebrationSparkIllustration
 import `in`.prashant.paapp.core.design.GoalsTargetIllustration
 import `in`.prashant.paapp.core.design.PAAppBadgePill
@@ -314,7 +317,6 @@ private fun OnboardingTopBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WelcomeStepContent(
     preferredName: String,
@@ -322,6 +324,8 @@ private fun WelcomeStepContent(
     onNameChanged: (String) -> Unit,
     onAvatarSelected: (ProfileAvatar) -> Unit,
 ) {
+    var showGallery by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -367,16 +371,39 @@ private fun WelcomeStepContent(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
         ) {
-            Text(
-                text = "Pick a companion avatar",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
-                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProfileAvatar.entries.forEach { avatar ->
+                Text(
+                    text = "Pick a companion avatar",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Surface(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { showGallery = true },
+                    shape = CircleShape,
+                    color = PAAppTheme.colors.reminderContainer,
+                ) {
+                    Text(
+                        text = "Gallery (${ProfileAvatar.entries.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PAAppTheme.colors.onReminderContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+            ) {
+                items(
+                    items = ProfileAvatar.entries,
+                    key = { it.name },
+                ) { avatar ->
                     val selected = avatar == selectedAvatar
                     Surface(
                         modifier = Modifier
@@ -389,18 +416,15 @@ private fun WelcomeStepContent(
                             color = if (selected) PAAppTheme.colors.illustrationInk else PAAppTheme.colors.borderSubtle,
                         ),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(
-                                horizontal = PAAppTheme.spacing.sm,
-                                vertical = PAAppTheme.spacing.xs,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            ProfileAvatarBadge(avatar = avatar, size = 28.dp)
+                            ProfileAvatarBadge(avatar = avatar, size = 40.dp)
                             Text(
                                 text = avatar.label,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) PAAppTheme.colors.onHighlight else MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -408,6 +432,15 @@ private fun WelcomeStepContent(
                 }
             }
         }
+    }
+
+    if (showGallery) {
+        AvatarGalleryDialog(
+            selectedAvatar = selectedAvatar,
+            hasCustomPhoto = false,
+            onSelectAvatar = onAvatarSelected,
+            onDismiss = { showGallery = false },
+        )
     }
 }
 

@@ -71,8 +71,8 @@ import kotlin.math.sin
 
 /**
  * Topmost themed 2D local area map zoomed tightly to today's travelled segments.
- * Renders colored paths + inline mode glyphs for Walk (Teal), Run (Tangerine), and Ride (Periwinkle),
- * or an honest local area canvas when no travel route has been recorded yet today.
+ * Uses distinct cartographic terrain & avenue contrast against Light and Dark backgrounds,
+ * colored direction lines + inline mode icons for Walk, Run, and Ride, and zero location-name tags.
  */
 @Composable
 fun LocalTravelMapCard(
@@ -98,21 +98,21 @@ fun LocalTravelMapCard(
     val runColor = if (dark) TangerineDark else TangerineLight
     val rideColor = if (dark) PeriwinkleDark else PeriwinkleLight
 
-    val mapGridColor = if (dark) Color(0xFF32312C) else Color(0xFFE3DEC9)
-    val mapStreetColor = if (dark) Color(0xFF282722) else Color(0xFFEDE8D8)
-    val mapSurface = PAAppTheme.colors.cardSurface
-    val cardInk = PAAppTheme.colors.illustrationInk
-    val labelSurface = PAAppTheme.colors.subtleSurface
+    // Noticeably distinct cartographic ground, park washes, and road contrast in both themes
+    val mapGroundColor = if (dark) Color(0xFF122826) else Color(0xFFDCEBE4)
+    val mapParkColor = if (dark) Color(0xFF1B3C39) else Color(0xFFC2DCD2)
+    val mapMeadowColor = if (dark) Color(0xFF213825) else Color(0xFFE0F0B8)
+    val mapStreetColor = if (dark) Color(0xFF2D4F4C) else Color(0xFFFBF8F1)
+    val mapArterialColor = if (dark) Color(0xFF6B483B) else Color(0xFFF4C59B)
+    val mapContourColor = if (dark) Color(0xFF365E59) else Color(0xFFB3CCC2)
+    val mapBorderColor = if (dark) Color(0xFF376862) else Color(0xFF9AC0B4)
+    val mapFooterColor = if (dark) Color(0xFF17312E) else Color(0xFFEAF3EE)
 
+    val badgeInk = if (dark) Color(0xFFF4F1E8) else Color(0xFF1B1C1E)
     val kmLabel = "%.1f km".format(snapshot.todayDistanceKm)
-    val areaChipLabel = when {
-        snapshot.localAreaName != null -> snapshot.localAreaName
-        snapshot.hasLocationPermission -> "Local area"
-        else -> "Enable location"
-    }
 
     val pulseAlpha by animateFloatAsState(
-        targetValue = if (projected.segments.isNotEmpty() || snapshot.hasLocationPermission) 1f else 0.55f,
+        targetValue = if (projected.segments.isNotEmpty() || snapshot.hasLocationPermission) 1f else 0.65f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "map_pulse",
     )
@@ -124,14 +124,14 @@ fun LocalTravelMapCard(
                 contentDescription = "Today's 2D local area map, $kmLabel travelled"
             },
         shape = MaterialTheme.shapes.extraLarge,
-        color = mapSurface,
-        border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+        color = mapGroundColor,
+        border = BorderStroke(1.5.dp, mapBorderColor),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(178.dp)
+                    .height(182.dp)
                     .clickable {
                         if (!snapshot.hasLocationPermission) {
                             onRequestLocationPermission()
@@ -141,10 +141,12 @@ fun LocalTravelMapCard(
                     },
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawThemedLocalAreaGrid(
+                    drawThemedLocalAreaTerrain(
+                        parkColor = mapParkColor,
+                        meadowColor = mapMeadowColor,
                         streetColor = mapStreetColor,
-                        gridColor = mapGridColor,
-                        dark = dark,
+                        arterialColor = mapArterialColor,
+                        contourColor = mapContourColor,
                     )
 
                     if (projected.segments.isNotEmpty()) {
@@ -154,19 +156,19 @@ fun LocalTravelMapCard(
                             walkColor = walkColor,
                             runColor = runColor,
                             rideColor = rideColor,
-                            badgeSurface = mapSurface,
-                            badgeInk = cardInk,
+                            badgeSurface = mapGroundColor,
+                            badgeInk = badgeInk,
                         )
                     } else {
                         drawLocalAnchorHorizon(
                             anchorColor = if (snapshot.hasLocationPermission) walkColor else rideColor,
-                            ringColor = mapGridColor,
+                            ringColor = mapContourColor,
                             pulseAlpha = pulseAlpha,
                         )
                     }
                 }
 
-                // Top bar overlays inside map: area chip (left) & today km chip (right)
+                // Clean top overlay: optional GPS button only if location not granted, plus km counter pill
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -174,35 +176,27 @@ fun LocalTravelMapCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = mapSurface.copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                if (!snapshot.hasLocationPermission) {
-                                    onRequestLocationPermission()
-                                }
-                            },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    if (!snapshot.hasLocationPermission) {
+                        Surface(
+                            shape = CircleShape,
+                            color = PAAppTheme.colors.cardSurface.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, mapBorderColor),
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable { onRequestLocationPermission() },
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MyLocation,
-                                contentDescription = null,
-                                tint = if (snapshot.hasLocationPermission) walkColor else rideColor,
-                                modifier = Modifier.size(13.dp),
-                            )
-                            Text(
-                                text = areaChipLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MyLocation,
+                                    contentDescription = "Enable location",
+                                    tint = rideColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
                     }
 
                     Surface(
@@ -213,57 +207,42 @@ fun LocalTravelMapCard(
                             text = kmLabel,
                             style = MaterialTheme.typography.labelMedium.tabularNumbers(),
                             color = PAAppTheme.colors.onHighlight,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                         )
                     }
                 }
 
-                // Bottom-left scale bar when path exists, or compact status chip when empty
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = PAAppTheme.spacing.md, vertical = PAAppTheme.spacing.sm),
-                ) {
-                    if (projected.segments.isNotEmpty()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(34.dp)
-                                    .height(3.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)),
-                            )
-                            Text(
-                                text = projected.scaleLabel,
-                                style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        Surface(
-                            shape = CircleShape,
-                            color = labelSurface.copy(alpha = 0.92f),
-                        ) {
-                            Text(
-                                text = if (snapshot.hasLocationPermission) "0 routes today" else "Tap to grant location",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            )
-                        }
+                // Bottom-left scale bar when path exists
+                if (projected.segments.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = PAAppTheme.spacing.md, vertical = PAAppTheme.spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(34.dp)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(badgeInk.copy(alpha = 0.72f)),
+                        )
+                        Text(
+                            text = projected.scaleLabel,
+                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
+                            color = badgeInk.copy(alpha = 0.85f),
+                        )
                     }
                 }
             }
 
-            // Compact interactive travel-mode key: Walk (Teal) · Run (Tangerine) · Ride (Periwinkle)
+            // Distinct tinted mode-key strip: Walk (Teal) · Run (Tangerine) · Ride (Periwinkle)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(labelSurface.copy(alpha = 0.55f))
-                    .padding(horizontal = PAAppTheme.spacing.md, vertical = 8.dp),
+                    .background(mapFooterColor)
+                    .padding(horizontal = PAAppTheme.spacing.md, vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -311,7 +290,7 @@ private fun TravelModeLegendChip(
     modifier: Modifier = Modifier,
 ) {
     val containerColor by animateColorAsState(
-        targetValue = if (selected) color.copy(alpha = 0.16f) else PAAppTheme.colors.cardSurface,
+        targetValue = if (selected) color.copy(alpha = 0.20f) else PAAppTheme.colors.cardSurface,
         label = "legend_chip_bg",
     )
     val icon = when (mode) {
@@ -359,39 +338,53 @@ private fun TravelModeLegendChip(
     }
 }
 
-private fun DrawScope.drawThemedLocalAreaGrid(
+private fun DrawScope.drawThemedLocalAreaTerrain(
+    parkColor: Color,
+    meadowColor: Color,
     streetColor: Color,
-    gridColor: Color,
-    dark: Boolean,
+    arterialColor: Color,
+    contourColor: Color,
 ) {
     val w = size.width
     val h = size.height
 
-    // Subtle soft park/block washes in app palette
+    // Distinct cartographic park & meadow zones
     drawCircle(
-        color = (if (dark) TealDark else TealLight).copy(alpha = 0.06f),
-        radius = h * 0.42f,
-        center = Offset(w * 0.18f, h * 0.72f),
+        color = parkColor,
+        radius = h * 0.44f,
+        center = Offset(w * 0.14f, h * 0.80f),
     )
     drawCircle(
-        color = (if (dark) Lime else Lime).copy(alpha = if (dark) 0.05f else 0.14f),
-        radius = h * 0.34f,
-        center = Offset(w * 0.85f, h * 0.25f),
+        color = meadowColor,
+        radius = h * 0.36f,
+        center = Offset(w * 0.86f, h * 0.22f),
+    )
+    drawCircle(
+        color = parkColor.copy(alpha = 0.72f),
+        radius = h * 0.22f,
+        center = Offset(w * 0.56f, h * 0.10f),
     )
 
-    // Minimalist angled neighborhood street ribs
-    val streetStroke = Stroke(width = 6f, cap = StrokeCap.Round)
-    drawLine(streetColor, Offset(-w * 0.05f, h * 0.36f), Offset(w * 1.05f, h * 0.28f), strokeWidth = 6f)
-    drawLine(streetColor, Offset(-w * 0.05f, h * 0.74f), Offset(w * 1.05f, h * 0.64f), strokeWidth = 5f)
-    drawLine(streetColor, Offset(w * 0.28f, -h * 0.05f), Offset(w * 0.34f, h * 1.05f), strokeWidth = 5f)
-    drawLine(streetColor, Offset(w * 0.70f, -h * 0.05f), Offset(w * 0.63f, h * 1.05f), strokeWidth = 6f)
+    // Secondary neighborhood street network
+    drawLine(streetColor, Offset(-w * 0.05f, h * 0.32f), Offset(w * 1.05f, h * 0.24f), strokeWidth = 10f, cap = StrokeCap.Round)
+    drawLine(streetColor, Offset(-w * 0.05f, h * 0.76f), Offset(w * 1.05f, h * 0.66f), strokeWidth = 9f, cap = StrokeCap.Round)
+    drawLine(streetColor, Offset(w * 0.24f, -h * 0.05f), Offset(w * 0.32f, h * 1.05f), strokeWidth = 9f, cap = StrokeCap.Round)
+    drawLine(streetColor, Offset(w * 0.72f, -h * 0.05f), Offset(w * 0.63f, h * 1.05f), strokeWidth = 11f, cap = StrokeCap.Round)
 
-    // Contour loop
-    val contour = Path().apply {
-        moveTo(w * 0.08f, h * 0.56f)
-        quadraticTo(w * 0.48f, h * 0.42f, w * 0.92f, h * 0.52f)
+    // Main curved arterial avenue with warm Tangerine casing accent
+    val arterial = Path().apply {
+        moveTo(-w * 0.04f, h * 0.56f)
+        quadraticTo(w * 0.46f, h * 0.40f, w * 1.04f, h * 0.54f)
     }
-    drawPath(contour, color = gridColor.copy(alpha = 0.6f), style = streetStroke)
+    drawPath(arterial, color = arterialColor, style = Stroke(width = 12f, cap = StrokeCap.Round))
+    drawPath(arterial, color = streetColor, style = Stroke(width = 6.5f, cap = StrokeCap.Round))
+
+    // Subtle elevation contour ring
+    val contour = Path().apply {
+        moveTo(w * 0.06f, h * 0.18f)
+        quadraticTo(w * 0.36f, h * 0.22f, w * 0.54f, -h * 0.04f)
+    }
+    drawPath(contour, color = contourColor.copy(alpha = 0.7f), style = Stroke(width = 2.5f))
 }
 
 private fun DrawScope.drawLocalAnchorHorizon(
@@ -400,21 +393,26 @@ private fun DrawScope.drawLocalAnchorHorizon(
     pulseAlpha: Float,
 ) {
     val c = Offset(size.width * 0.5f, size.height * 0.52f)
-    val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f))
+    val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
     drawCircle(
-        color = ringColor.copy(alpha = 0.85f),
+        color = ringColor,
         radius = size.minDimension * 0.34f,
         center = c,
-        style = Stroke(width = 2.5f, pathEffect = dash),
+        style = Stroke(width = 3f, pathEffect = dash),
     )
     drawCircle(
-        color = anchorColor.copy(alpha = 0.12f * pulseAlpha),
+        color = anchorColor.copy(alpha = 0.18f * pulseAlpha),
         radius = 30f,
         center = c,
     )
     drawCircle(
+        color = Color.White.copy(alpha = 0.9f),
+        radius = 12f,
+        center = c,
+    )
+    drawCircle(
         color = anchorColor,
-        radius = 9f,
+        radius = 8.5f,
         center = c,
     )
 }
@@ -449,25 +447,21 @@ private fun DrawScope.drawTravelSegments(
                 }
             }
 
-            // Soft casing underneath for crisp contrast
             drawPath(
                 path = path,
-                color = badgeSurface.copy(alpha = 0.85f * alpha),
-                style = Stroke(width = 13f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                color = badgeSurface.copy(alpha = 0.88f * alpha),
+                style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
-            // Colored direction path
             drawPath(
                 path = path,
                 color = lineColor,
-                style = Stroke(width = 7.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
 
-            // Direction arrowhead near end
             val prev = screenPoints[screenPoints.size - 2]
             val end = screenPoints.last()
             drawDirectionArrow(prev = prev, end = end, color = lineColor)
 
-            // Mode icon badge placed directly on the segment midpoint
             val mid = Offset(segment.midpoint.xFraction * w, segment.midpoint.yFraction * h)
             drawModeBadgeOnLine(
                 center = mid,
@@ -479,17 +473,16 @@ private fun DrawScope.drawTravelSegments(
         }
     }
 
-    // Start & end markers for overall today trail
     val first = segments.firstOrNull()?.points?.firstOrNull()
     val last = segments.lastOrNull()?.points?.lastOrNull()
     if (first != null) {
         val p = Offset(first.xFraction * w, first.yFraction * h)
-        drawCircle(color = badgeSurface, radius = 9f, center = p)
+        drawCircle(color = badgeSurface, radius = 9.5f, center = p)
         drawCircle(color = badgeInk, radius = 5.5f, center = p)
     }
     if (last != null) {
         val p = Offset(last.xFraction * w, last.yFraction * h)
-        drawCircle(color = Lime.copy(alpha = 0.45f), radius = 16f, center = p)
+        drawCircle(color = Lime.copy(alpha = 0.48f), radius = 16f, center = p)
         drawCircle(color = badgeSurface, radius = 9.5f, center = p)
         drawCircle(color = Lime, radius = 6.5f, center = p)
     }
@@ -529,12 +522,10 @@ private fun DrawScope.drawModeBadgeOnLine(
     val s = radius * 0.48f
     when (mode) {
         TravelActivityMode.WALK -> {
-            // Minimal dual footprints glyph inside line badge
             drawCircle(color = ringColor, radius = s * 0.42f, center = Offset(center.x - s * 0.42f, center.y - s * 0.15f))
             drawCircle(color = ringColor, radius = s * 0.42f, center = Offset(center.x + s * 0.42f, center.y + s * 0.25f))
         }
         TravelActivityMode.RUN -> {
-            // Forward speed chevron inside line badge
             val runPath = Path().apply {
                 moveTo(center.x - s * 0.55f, center.y - s * 0.45f)
                 lineTo(center.x + s * 0.15f, center.y)
@@ -546,7 +537,6 @@ private fun DrawScope.drawModeBadgeOnLine(
             drawPath(runPath, color = ringColor, style = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         TravelActivityMode.RIDE -> {
-            // Dual-wheel bike motif inside line badge
             drawCircle(color = inkColor, radius = s * 0.36f, center = Offset(center.x - s * 0.55f, center.y + s * 0.25f), style = Stroke(width = 2.2f))
             drawCircle(color = inkColor, radius = s * 0.36f, center = Offset(center.x + s * 0.55f, center.y + s * 0.25f), style = Stroke(width = 2.2f))
             drawLine(ringColor, Offset(center.x - s * 0.55f, center.y + s * 0.25f), Offset(center.x, center.y - s * 0.4f), strokeWidth = 2.2f)

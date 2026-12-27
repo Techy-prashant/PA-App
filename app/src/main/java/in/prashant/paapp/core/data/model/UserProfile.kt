@@ -3,13 +3,31 @@ package `in`.prashant.paapp.core.data.model
 import java.time.DayOfWeek
 import java.time.LocalTime
 
-enum class ProfileAvatar(val label: String) {
-    SUNNY_PIP("Sunny"),
-    PLANNER_PIP("Planner"),
-    RUNNER_PIP("Active"),
-    FOCUS_OWL("Focused"),
-    MORNING_CUP("Warm"),
-    SPARK_STAR("Spark"),
+enum class AvatarCategory(val label: String) {
+    COMPANIONS("Companions"),
+    CREATURES("Creatures"),
+    WORLD("World"),
+}
+
+enum class ProfileAvatar(val label: String, val category: AvatarCategory) {
+    SUNNY_PIP("Sunny", AvatarCategory.COMPANIONS),
+    PLANNER_PIP("Planner", AvatarCategory.COMPANIONS),
+    RUNNER_PIP("Sprinter", AvatarCategory.COMPANIONS),
+    ASTRO_EXPLORER("Astro", AvatarCategory.COMPANIONS),
+    MUSIC_BEATS("Vibe", AvatarCategory.COMPANIONS),
+    COZY_SCHOLAR("Scholar", AvatarCategory.COMPANIONS),
+    FOREST_FOX("Fox", AvatarCategory.CREATURES),
+    SHIBA_PUP("Shiba", AvatarCategory.CREATURES),
+    CALM_CAT("Mochi", AvatarCategory.CREATURES),
+    KOALA_PAL("Koala", AvatarCategory.CREATURES),
+    FOCUS_OWL("Owl", AvatarCategory.CREATURES),
+    PANDA_ZEN("Panda", AvatarCategory.CREATURES),
+    BONSAI_LEAF("Sprout", AvatarCategory.WORLD),
+    MORNING_CUP("Matcha", AvatarCategory.WORLD),
+    SPARK_STAR("Cosmos", AvatarCategory.WORLD),
+    SUMMIT_PEAK("Peak", AvatarCategory.WORLD),
+    CLOUD_NIMBUS("Nimbus", AvatarCategory.WORLD),
+    CYCLIST_WHEEL("Glide", AvatarCategory.WORLD),
 }
 
 enum class MeasurementSystem(

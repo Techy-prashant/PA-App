@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -90,6 +92,7 @@ import `in`.prashant.paapp.core.data.model.PlannerNotificationType
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
+import `in`.prashant.paapp.core.design.AvatarGalleryDialog
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppPrimaryButton
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -150,6 +153,7 @@ fun ProfileSettingsSheet(
     // Visual saved micro-feedback
     var justSaved by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var showAvatarGallery by rememberSaveable { mutableStateOf(false) }
     var activePreviewRingtone by remember { mutableStateOf<Ringtone?>(null) }
 
     DisposableEffect(Unit) {
@@ -320,6 +324,7 @@ fun ProfileSettingsSheet(
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         },
                         hasCustomPhoto = editedPhotoPath != null,
+                        onOpenGallery = { showAvatarGallery = true },
                         onRemovePhoto = {
                             val old = editedPhotoPath
                             editedPhotoPath = null
@@ -529,6 +534,27 @@ fun ProfileSettingsSheet(
             },
         )
     }
+
+    if (showAvatarGallery) {
+        AvatarGalleryDialog(
+            selectedAvatar = editedAvatar,
+            hasCustomPhoto = editedPhotoPath != null,
+            onSelectAvatar = { avatar ->
+                editedAvatar = avatar
+                if (editedPhotoPath != null) {
+                    val old = editedPhotoPath
+                    editedPhotoPath = null
+                    scope.launch { ProfilePhotoStorage.deletePhoto(old) }
+                }
+            },
+            onUploadCustomPhoto = {
+                photoPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+            },
+            onDismiss = { showAvatarGallery = false },
+        )
+    }
 }
 
 @Composable
@@ -686,6 +712,7 @@ private fun ProfileAndGoalsPane(
     editedAvatar: ProfileAvatar,
     onAvatarSelected: (ProfileAvatar) -> Unit,
     hasCustomPhoto: Boolean,
+    onOpenGallery: () -> Unit,
     onRemovePhoto: () -> Unit,
     heightCm: Float,
     hasHeightSet: Boolean,
@@ -714,43 +741,73 @@ private fun ProfileAndGoalsPane(
             shape = MaterialTheme.shapes.medium,
         )
 
-        // PFP quick Pip choices or Remove custom photo
+        // PFP quick gallery carousel + full 18-avatar gallery drawer
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Avatar badge",
+                text = "Avatar gallery",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (hasCustomPhoto) {
-                TextButton(onClick = onRemovePhoto) {
-                    Text("Remove photo", color = MaterialTheme.colorScheme.error)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (hasCustomPhoto) {
+                    TextButton(onClick = onRemovePhoto) {
+                        Text("Remove photo", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenGallery),
+                    shape = CircleShape,
+                    color = PAAppTheme.colors.reminderContainer,
+                ) {
+                    Text(
+                        text = "Browse (${ProfileAvatar.entries.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PAAppTheme.colors.onReminderContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
                 }
             }
         }
 
-        FlowRow(
+        LazyRow(
             horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
-            verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
         ) {
-            ProfileAvatar.entries.forEach { avatar ->
+            items(
+                items = ProfileAvatar.entries,
+                key = { it.name },
+            ) { avatar ->
                 val selected = !hasCustomPhoto && avatar == editedAvatar
                 Surface(
                     modifier = Modifier
-                        .clip(CircleShape)
+                        .clip(MaterialTheme.shapes.medium)
                         .clickable { onAvatarSelected(avatar) },
-                    shape = CircleShape,
-                    color = if (selected) PAAppTheme.colors.highlight else PAAppTheme.colors.subtleSurface,
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (selected) PAAppTheme.colors.highlight.copy(alpha = 0.45f) else PAAppTheme.colors.subtleSurface,
                     border = BorderStroke(
-                        width = 1.dp,
-                        color = if (selected) PAAppTheme.colors.illustrationInk else PAAppTheme.colors.borderSubtle,
+                        width = if (selected) 1.5.dp else 1.dp,
+                        color = if (selected) MaterialTheme.colorScheme.primary else PAAppTheme.colors.borderSubtle,
                     ),
                 ) {
-                    Box(modifier = Modifier.padding(6.dp)) {
-                        ProfileAvatarBadge(avatar = avatar, size = 30.dp)
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ProfileAvatarBadge(avatar = avatar, size = 44.dp)
+                        Text(
+                            text = avatar.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
