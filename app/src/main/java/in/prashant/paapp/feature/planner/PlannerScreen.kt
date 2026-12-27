@@ -1,13 +1,15 @@
 package `in`.prashant.paapp.feature.planner
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,18 +23,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -48,25 +55,23 @@ import `in`.prashant.paapp.core.design.PlannerEmptyIllustration
 import `in`.prashant.paapp.core.design.WarmEditorialBackdrop
 import `in`.prashant.paapp.core.design.editorialEyebrow
 import `in`.prashant.paapp.core.design.tabularNumbers
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun PlannerScreen(
     uiState: PlannerUiState,
     onSelectAllFilter: () -> Unit,
     onSelectDateFilter: (LocalDate) -> Unit,
-    onAddTaskClick: (LocalDate) -> Unit,
     onTaskClick: (Task) -> Unit,
     onToggleTaskCompletion: (Task) -> Unit,
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 112.dp,
 ) {
     val filterRowState = rememberLazyListState()
-    val defaultNewTaskDate = when (val filter = uiState.filter) {
-        PlannerFilter.All -> uiState.referenceDate
-        is PlannerFilter.ByDate -> filter.date
-    }
 
     LaunchedEffect(uiState.filter) {
         if (uiState.filter is PlannerFilter.ByDate) {
@@ -113,30 +118,7 @@ fun PlannerScreen(
                         )
                     }
                     Spacer(modifier = Modifier.width(PAAppTheme.spacing.sm))
-                    Button(
-                        onClick = { onAddTaskClick(defaultNewTaskDate) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                        contentPadding = PaddingValues(
-                            horizontal = PAAppTheme.spacing.md,
-                            vertical = PAAppTheme.spacing.xs,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(PAAppTheme.spacing.xxs))
-                        Text(
-                            text = "Add task",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
+                    LiveLocalClockPill()
                 }
             }
 
@@ -177,7 +159,7 @@ fun PlannerScreen(
             } else if (!uiState.isLoading && !uiState.hasTasksInCurrentView) {
                 item(key = "planner_empty_state") {
                     val emptyMessage = when (val filter = uiState.filter) {
-                        PlannerFilter.All -> "No tasks added yet. Tap Add task or + to create your first task."
+                        PlannerFilter.All -> "No tasks added yet. Tap + in the bar below to create one."
                         is PlannerFilter.ByDate -> {
                             val label = TaskDateTimeUtils.formatDueDate(filter.date, uiState.referenceDate)
                             "No tasks scheduled for $label."
@@ -187,8 +169,6 @@ fun PlannerScreen(
                         illustration = { PlannerEmptyIllustration() },
                         title = "Your planner is clear",
                         message = emptyMessage,
-                        actionLabel = "Add task",
-                        onActionClick = { onAddTaskClick(defaultNewTaskDate) },
                     )
                 }
             } else if (!uiState.isLoading) {
@@ -246,6 +226,64 @@ fun PlannerScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LiveLocalClockPill() {
+    val context = LocalContext.current
+    val locale = LocalLocale.current.platformLocale
+    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    var currentTime by remember { mutableStateOf(LocalTime.now()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            currentTime = LocalTime.now()
+            delay(10_000L)
+        }
+    }
+
+    val formatter = remember(is24Hour, locale) {
+        DateTimeFormatter.ofPattern(
+            if (is24Hour) "HH:mm" else "h:mm a",
+            locale,
+        )
+    }
+    val formattedTime = remember(currentTime, formatter) {
+        currentTime.format(formatter)
+    }
+
+    Surface(
+        modifier = Modifier.semantics {
+            contentDescription = "Local time $formattedTime"
+        },
+        shape = CircleShape,
+        color = PAAppTheme.colors.cardSurface,
+        border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondary),
+            )
+            Icon(
+                imageVector = Icons.Rounded.Schedule,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = formattedTime,
+                style = MaterialTheme.typography.titleSmall.tabularNumbers(),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
@@ -354,10 +392,10 @@ private fun DaySelectorChip(
         },
         border = BorderStroke(
             width = 1.dp,
-            color = if (selected) {
-                PAAppTheme.colors.highlight
-            } else {
-                PAAppTheme.colors.borderSubtle
+            color = when {
+                selected -> PAAppTheme.colors.highlight
+                day.isToday -> MaterialTheme.colorScheme.primary
+                else -> PAAppTheme.colors.borderSubtle
             },
         ),
     ) {
@@ -367,7 +405,6 @@ private fun DaySelectorChip(
                 vertical = PAAppTheme.spacing.sm,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = day.dayShort,

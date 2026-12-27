@@ -126,9 +126,11 @@ class PAAppShellNavigationTest {
         composeRule.onNode(navTab("Home")).assertIsSelected()
         composeRule.onNodeWithText("No upcoming tasks").assertIsDisplayed()
 
-        // Planner empty state
+        // Planner empty state + live local clock (no duplicate Add task button)
         composeRule.onNode(navTab("Planner")).performClick()
         composeRule.onNode(navTab("Planner")).assertIsSelected()
+        composeRule.onNode(hasContentDescription("Local time", substring = true)).assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("Add task").fetchSemanticsNodes().size)
         composeRule.onNodeWithText("Your planner is clear").assertIsDisplayed()
 
         // Quick Create -> Task opens real task creation sheet

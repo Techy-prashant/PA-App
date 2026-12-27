@@ -3,6 +3,11 @@ package `in`.prashant.paapp.feature.home
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +63,7 @@ fun HomeScreen(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onSaveProfileEdits: (UserProfile) -> Unit,
     onRefreshLocalContext: () -> Unit,
+    onCycleGreeting: () -> Unit = {},
     onReplayOnboarding: () -> Unit,
     onDeleteProfileData: () -> Unit,
     onToggleTaskCompletion: (Task) -> Unit,
@@ -114,6 +120,7 @@ fun HomeScreen(
                     greeting = uiState.greeting,
                     avatar = uiState.avatar,
                     profilePhotoPath = uiState.profilePhotoPath,
+                    onGreetingClick = onCycleGreeting,
                     onProfileClick = { showProfileSettings = true },
                 )
             }
@@ -196,6 +203,7 @@ private fun HomeCompactMasthead(
     greeting: String,
     avatar: ProfileAvatar,
     profilePhotoPath: String?,
+    onGreetingClick: () -> Unit,
     onProfileClick: () -> Unit,
 ) {
     Row(
@@ -204,7 +212,10 @@ private fun HomeCompactMasthead(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClick = onGreetingClick),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
@@ -212,12 +223,18 @@ private fun HomeCompactMasthead(
                 style = MaterialTheme.typography.labelSmall.editorialEyebrow(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                text = greeting,
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.semantics { heading() },
-            )
+            AnimatedContent(
+                targetState = greeting,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                label = "home_dynamic_greeting",
+            ) { currentGreeting ->
+                Text(
+                    text = currentGreeting,
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
         }
         Spacer(modifier = Modifier.width(PAAppTheme.spacing.sm))
         Surface(

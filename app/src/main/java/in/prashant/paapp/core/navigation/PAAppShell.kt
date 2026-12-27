@@ -144,6 +144,7 @@ fun PAAppShell(
                     onThemeModeSelected = onThemeModeSelected,
                     onSaveProfileEdits = homeViewModel::updateProfile,
                     onRefreshLocalContext = { homeViewModel.refreshLocalContext(context) },
+                    onCycleGreeting = homeViewModel::cycleGreeting,
                     onReplayOnboarding = onReplayOnboarding,
                     onDeleteProfileData = homeViewModel::deleteProfileData,
                     onToggleTaskCompletion = homeViewModel::toggleTaskCompletion,
@@ -170,10 +171,6 @@ fun PAAppShell(
                     uiState = plannerUiState,
                     onSelectAllFilter = plannerViewModel::selectAllFilter,
                     onSelectDateFilter = plannerViewModel::selectDateFilter,
-                    onAddTaskClick = { defaultDate ->
-                        taskEditorViewModel.startCreate(defaultDate)
-                        showTaskEditor = true
-                    },
                     onTaskClick = { task ->
                         taskEditorViewModel.startEdit(task)
                         showTaskEditor = true

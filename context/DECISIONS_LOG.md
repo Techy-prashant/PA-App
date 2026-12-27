@@ -77,6 +77,15 @@
   - Upgrade Profile & Settings into a responsive 3-tab studio (`You & Goals`, `Alerts & Sound`, `Access & Data`) supporting local PFP upload via Android Photo Picker (`ProfilePhotoStorage` in `filesDir/pfp`), interactive height/weight/target sliders, Planner notification types & system `RingtoneManager` sound pickers for Planner & Alarm notifications, permission toggles (notifications, activity recognition, location), and local data retention windows (`Weekly only`, `1 month`, `6 months`, `1 year`, `2 years`, `5 years`).
 - **Rationale:** Delivers instant customization, clear numeric comprehension on Home, and strict local-first privacy with zero cloud dependencies or map API keys.
 
+### DEC-010 — Official Google Noto Avatar Gallery, Planner Live Clock & 48 Time-Aware Greetings
+- **Date:** 2026-12-28
+- **Status:** Approved / Implemented
+- **Decision:**
+  - Remove the duplicate top-right `+ Add task` button (and duplicate empty-state `Add task` button) from `PlannerScreen`, consolidating task creation cleanly in the bottom dock `+` button and replacing the header slot with a live local time pill (`LiveLocalClockPill`) so users can compare scheduled vs actual time immediately.
+  - Replace custom-drawn simple avatar badges with **24 bundled official Google Noto Color Emoji 512px illustrations** (`googlefonts/noto-emoji`, Apache License 2.0) across three categories (`People & Bots`, `Animals`, `Nature & Vibes`) in `AvatarGalleryDialog`.
+  - Expand `PersonalisationDefaults.buildPersonalGreeting` to **48 unique conversational time-based prompts** across 6 time frames (`00:00–04:59` late night questions such as `"Still up?"`, `"Don't wanna sleep?"`, `"Hustlin' tonight?"`, early morning, morning, afternoon, evening, and wind-down), rotating cleanly per session launch and on tap.
+- **Rationale:** Eliminates duplicate creation affordances, upgrades avatar craft with verified Apache 2.0 Google illustrations, and keeps Home greetings engaging without repetition.
+
 ---
 
 ## Remaining Open Decisions (Deferred to Future Phases)

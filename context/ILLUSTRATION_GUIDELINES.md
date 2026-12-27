@@ -56,6 +56,6 @@ Illustrations must **earn their space** and serve a clear UX purpose:
 
 ## 5. Technical Asset Guidelines (Android)
 
-- **Format & Ownership:** Original **Jetpack Compose `Canvas` thick-stroke vector illustrations** ("Pip & Time" character and time-keeping motif family in `core/design/Illustrations.kt`) plus native Android Vector Drawables (`.xml`) where needed. Zero third-party or copyright-encumbered stock assets; 100% owned by PA-App.
+- **Format & Ownership:** Original **Jetpack Compose `Canvas` thick-stroke vector illustrations** ("Pip & Time" character and time-keeping motif family in `core/design/Illustrations.kt`) for onboarding/empty states, combined with **24 official Google Noto Color Emoji 512px PNG illustrations** (`app/src/main/res/drawable-nodpi/avatar_*.png`, sourced from `googlefonts/noto-emoji` / `fonts.gstatic.com/s/e/notoemoji`, **Apache License 2.0**) for the avatar gallery.
 - **Signature Navigation Icons:** Multi-part Compose `Canvas` animated icons in `core/navigation/SignatureBottomBar.kt` driven by `updateTransition` and spring physics, respecting system `ANIMATOR_DURATION_SCALE` reduced motion.
 - **Accessibility:** Mark purely decorative illustrations with `contentDescription = null` so TalkBack focuses on the accompanying heading and action button.

@@ -31,6 +31,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.random.Random
 
 data class HomeUiState(
     val greeting: String,
@@ -67,21 +68,24 @@ class HomeViewModel(
     private val userProfileRepository: UserProfileRepository,
     shellRepository: FoundationShellRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
+    initialGreetingSalt: Int = 0,
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
     private val baseSnapshot = shellRepository.getHomeOverview(today)
     private val headerDateFormatter = DateTimeFormatter.ofPattern("EEEE · MMM d", Locale.getDefault())
 
-    private val localAnchorState = MutableStateFlow(LocalAnchorResult(anchor = null, areaName = null))
+    private val localAnchorState = MutableStateFlow(LocalAnchorResult(anchor = null))
     private val permissionState = MutableStateFlow(Pair(false, false))
+    private val greetingSaltState = MutableStateFlow(initialGreetingSalt)
 
     val uiState: StateFlow<HomeUiState> = combine(
         taskRepository.observeAllTasks(),
         userProfileRepository.userProfile,
         localAnchorState,
         permissionState,
-    ) { allTasks, profile, anchorResult, perms ->
+        greetingSaltState,
+    ) { allTasks, profile, anchorResult, perms, salt ->
         val currentDate = LocalDate.now(clock)
         val currentTime = LocalTime.now(clock)
         val todayTasks = allTasks.filter { it.scheduledDate == currentDate }
@@ -106,7 +110,7 @@ class HomeViewModel(
         val (hasLocationPerm, hasActivityPerm) = perms
         val travelSnapshot = TodayTravelSnapshot(
             localAnchor = anchorResult.anchor,
-            localAreaName = anchorResult.areaName,
+            localAreaName = null,
             hasLocationPermission = hasLocationPerm,
             hasActivityPermission = hasActivityPerm,
             segments = emptyList(),
@@ -115,7 +119,11 @@ class HomeViewModel(
         )
 
         HomeUiState(
-            greeting = PersonalisationDefaults.buildPersonalGreeting(profile, currentTime),
+            greeting = PersonalisationDefaults.buildPersonalGreeting(
+                profile = profile,
+                currentTime = currentTime,
+                sessionSalt = salt,
+            ),
             dateLabel = currentDate.format(headerDateFormatter).uppercase(Locale.getDefault()),
             routineHint = PersonalisationDefaults.buildRoutineHint(profile, currentTime),
             avatar = profile.avatar,
@@ -169,6 +177,10 @@ class HomeViewModel(
         ),
     )
 
+    fun cycleGreeting() {
+        greetingSaltState.value = greetingSaltState.value + 1
+    }
+
     fun refreshLocalContext(context: Context) {
         val snapshot = PermissionStatusHelper.snapshot(context)
         permissionState.value = snapshot.locationGranted to snapshot.activityRecognitionGranted
@@ -177,7 +189,7 @@ class HomeViewModel(
                 localAnchorState.value = LocalAreaLocationHelper.readLocalAnchorIfPermitted(context)
             }
         } else {
-            localAnchorState.value = LocalAnchorResult(anchor = null, areaName = null)
+            localAnchorState.value = LocalAnchorResult(anchor = null)
         }
     }
 
@@ -211,7 +223,12 @@ class HomeViewModel(
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return HomeViewModel(taskRepository, userProfileRepository, shellRepository) as T
+                return HomeViewModel(
+                    taskRepository = taskRepository,
+                    userProfileRepository = userProfileRepository,
+                    shellRepository = shellRepository,
+                    initialGreetingSalt = Random.nextInt(10_000),
+                ) as T
             }
         }
     }

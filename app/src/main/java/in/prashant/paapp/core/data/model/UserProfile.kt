@@ -4,30 +4,36 @@ import java.time.DayOfWeek
 import java.time.LocalTime
 
 enum class AvatarCategory(val label: String) {
-    COMPANIONS("Companions"),
-    CREATURES("Creatures"),
-    WORLD("World"),
+    COMPANIONS("People & Bots"),
+    CREATURES("Animals"),
+    WORLD("Nature & Vibes"),
 }
 
 enum class ProfileAvatar(val label: String, val category: AvatarCategory) {
-    SUNNY_PIP("Sunny", AvatarCategory.COMPANIONS),
+    SUNNY_PIP("Sunny", AvatarCategory.WORLD),
     PLANNER_PIP("Planner", AvatarCategory.COMPANIONS),
     RUNNER_PIP("Sprinter", AvatarCategory.COMPANIONS),
     ASTRO_EXPLORER("Astro", AvatarCategory.COMPANIONS),
-    MUSIC_BEATS("Vibe", AvatarCategory.COMPANIONS),
-    COZY_SCHOLAR("Scholar", AvatarCategory.COMPANIONS),
+    MUSIC_BEATS("Beats", AvatarCategory.COMPANIONS),
+    COZY_SCHOLAR("Artist", AvatarCategory.COMPANIONS),
+    BOT_BUDDY("Bot", AvatarCategory.COMPANIONS),
+    ZEN_MIND("Zen", AvatarCategory.COMPANIONS),
     FOREST_FOX("Fox", AvatarCategory.CREATURES),
     SHIBA_PUP("Shiba", AvatarCategory.CREATURES),
-    CALM_CAT("Mochi", AvatarCategory.CREATURES),
+    CALM_CAT("Cat", AvatarCategory.CREATURES),
     KOALA_PAL("Koala", AvatarCategory.CREATURES),
     FOCUS_OWL("Owl", AvatarCategory.CREATURES),
     PANDA_ZEN("Panda", AvatarCategory.CREATURES),
+    LION_HEART("Lion", AvatarCategory.CREATURES),
+    BUNNY_HOP("Bunny", AvatarCategory.CREATURES),
+    RACCOON_PAL("Raccoon", AvatarCategory.CREATURES),
+    FROG_BUDDY("Frog", AvatarCategory.CREATURES),
     BONSAI_LEAF("Sprout", AvatarCategory.WORLD),
     MORNING_CUP("Matcha", AvatarCategory.WORLD),
     SPARK_STAR("Cosmos", AvatarCategory.WORLD),
     SUMMIT_PEAK("Peak", AvatarCategory.WORLD),
-    CLOUD_NIMBUS("Nimbus", AvatarCategory.WORLD),
-    CYCLIST_WHEEL("Glide", AvatarCategory.WORLD),
+    CLOUD_NIMBUS("Rainbow", AvatarCategory.WORLD),
+    CYCLIST_WHEEL("Cyclist", AvatarCategory.WORLD),
 }
 
 enum class MeasurementSystem(

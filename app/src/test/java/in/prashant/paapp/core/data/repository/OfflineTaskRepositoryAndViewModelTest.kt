@@ -73,7 +73,7 @@ class OfflineTaskRepositoryAndViewModelTest {
 
         // Missing profile info still yields a clean greeting and defaults
         val homeNoName = homeViewModel.uiState.first { !it.isLoading }
-        assertEquals("Good morning", homeNoName.greeting)
+        assertEquals("In the groove?", homeNoName.greeting)
 
         // Updating profile personalises greeting & step goal
         profileRepo.saveProfile(
@@ -83,7 +83,7 @@ class OfflineTaskRepositoryAndViewModelTest {
                 onboardingCompleted = true,
             ),
         )
-        val homeWithName = homeViewModel.uiState.first { it.greeting == "Good morning, Prashant" }
+        val homeWithName = homeViewModel.uiState.first { it.greeting == "In the groove, Prashant?" }
         assertEquals(8_000, homeWithName.dailyStepGoal)
 
         val overdueId = repository.createTask(

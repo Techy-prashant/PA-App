@@ -143,9 +143,9 @@ class HomeDashboardAndProfileSettingsTest {
         // Open Profile & Settings studio
         composeRule.onNodeWithContentDescription("Profile and settings").performClick()
 
-        // Open full 18-avatar gallery, filter by Creatures, and pick Fox
-        composeRule.onNodeWithText("Browse (18)").performScrollTo().performClick()
-        composeRule.onNodeWithText("Creatures").performClick()
+        // Open full 24-avatar gallery, filter by Animals, and pick Fox
+        composeRule.onNodeWithText("Browse (24)").performScrollTo().performClick()
+        composeRule.onNodeWithText("Animals").performClick()
         composeRule.onNodeWithText("Fox").performClick()
 
         // Switch daily target to Distance (km) and choose 8 km preset, then tap Update profile
