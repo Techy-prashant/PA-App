@@ -5,10 +5,13 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import `in`.prashant.paapp.core.data.model.LocationPermissionState
 
 data class AppPermissionsSnapshot(
     val notificationsGranted: Boolean,
@@ -42,17 +45,33 @@ object PermissionStatusHelper {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    fun hasLocationPermission(context: Context): Boolean {
-        val fine = ContextCompat.checkSelfPermission(
+    fun hasLocationPermission(context: Context): Boolean =
+        hasPreciseLocationPermission(context) || hasApproximateLocationPermission(context)
+
+    fun hasPreciseLocationPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(
+
+    fun hasApproximateLocationPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         ) == PackageManager.PERMISSION_GRANTED
-        return fine || coarse
+
+    fun locationPermissionState(context: Context): LocationPermissionState = when {
+        hasPreciseLocationPermission(context) -> LocationPermissionState.PRECISE_GRANTED
+        hasApproximateLocationPermission(context) -> LocationPermissionState.APPROXIMATE_GRANTED
+        else -> LocationPermissionState.DENIED
     }
+
+    fun isLocationServicesEnabled(context: Context): Boolean {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+        return LocationManagerCompat.isLocationEnabled(lm)
+    }
+
+    fun locationSettingsIntent(): Intent = Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
 
     fun canScheduleExactAlarms(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true

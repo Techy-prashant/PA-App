@@ -67,22 +67,36 @@ fun HomeScreen(
     onNavigateToActivity: () -> Unit,
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 112.dp,
+    onStartLocationUpdates: () -> Unit = onRefreshLocalContext,
+    onStopLocationUpdates: () -> Unit = {},
+    onSetMapAutoFollow: (Boolean) -> Unit = {},
+    onRecalibrateHomeReference: () -> Unit = {},
+    onResetHomeReference: () -> Unit = {},
 ) {
     var showProfileSettings by rememberSaveable { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(Unit) {
         onRefreshLocalContext()
+        onStartLocationUpdates()
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                onRefreshLocalContext()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    onRefreshLocalContext()
+                    onStartLocationUpdates()
+                }
+                Lifecycle.Event.ON_STOP -> onStopLocationUpdates()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            onStopLocationUpdates()
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val locationLauncher = rememberLauncherForActivityResult(
@@ -121,6 +135,7 @@ fun HomeScreen(
             item(key = "home_local_map") {
                 LocalTravelMapCard(
                     snapshot = uiState.travelSnapshot,
+                    liveLocationState = uiState.liveLocationState,
                     themeMode = currentThemeMode,
                     onRequestLocationPermission = {
                         locationLauncher.launch(
@@ -130,6 +145,8 @@ fun HomeScreen(
                             ),
                         )
                     },
+                    onRetryLocation = onRefreshLocalContext,
+                    onSetAutoFollow = onSetMapAutoFollow,
                     onOpenActivityTab = onNavigateToActivity,
                 )
             }
@@ -186,6 +203,10 @@ fun HomeScreen(
             onReplayOnboarding = onReplayOnboarding,
             onDeleteProfileData = onDeleteProfileData,
             onDismiss = { showProfileSettings = false },
+            hasHomeReferenceSaved = uiState.liveLocationState.referenceLocation != null,
+            hasCurrentFixForRecalibration = uiState.liveLocationState.currentLocation != null,
+            onRecalibrateHomeReference = onRecalibrateHomeReference,
+            onResetHomeReference = onResetHomeReference,
         )
     }
 }

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.model.DailyGoalType
+import `in`.prashant.paapp.core.data.model.LiveLocationState
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.OccurrenceStatus
 import `in`.prashant.paapp.core.data.model.PersonalGoal
@@ -18,8 +19,8 @@ import `in`.prashant.paapp.core.data.profile.PersonalisationDefaults
 import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
-import `in`.prashant.paapp.core.permissions.LocalAnchorResult
-import `in`.prashant.paapp.core.permissions.LocalAreaLocationHelper
+import `in`.prashant.paapp.core.location.LiveLocationRepository
+import `in`.prashant.paapp.core.location.NoOpLiveLocationRepository
 import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -54,6 +55,7 @@ data class HomeUiState(
     val measurementSystem: MeasurementSystem = MeasurementSystem.METRIC,
     val personalGoals: Set<PersonalGoal> = emptySet(),
     val travelSnapshot: TodayTravelSnapshot = TodayTravelSnapshot(),
+    val liveLocationState: LiveLocationState = LiveLocationState(),
     val nextUpcomingTask: ScheduledTaskItem? = null,
     val upcomingTasks: List<ScheduledTaskItem> = emptyList(),
     val remainingUpcomingCount: Int = 0,
@@ -68,6 +70,7 @@ class HomeViewModel(
     private val taskRepository: TaskRepository,
     private val userProfileRepository: UserProfileRepository,
     shellRepository: FoundationShellRepository,
+    private val liveLocationRepository: LiveLocationRepository = NoOpLiveLocationRepository(),
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
@@ -75,16 +78,15 @@ class HomeViewModel(
     private val baseSnapshot = shellRepository.getHomeOverview(today)
     private val headerDateFormatter = DateTimeFormatter.ofPattern("EEEE · MMM d", Locale.getDefault())
 
-    private val localAnchorState = MutableStateFlow(LocalAnchorResult(anchor = null))
-    private val permissionState = MutableStateFlow(Pair(false, false))
+    private val activityPermissionState = MutableStateFlow(false)
 
     val uiState: StateFlow<HomeUiState> = combine(
         taskRepository.observeAllTasks(),
         taskRepository.observeAllOccurrences(),
         userProfileRepository.userProfile,
-        localAnchorState,
-        permissionState,
-    ) { allTasks, allOccurrences, profile, anchorResult, perms ->
+        liveLocationRepository.locationState,
+        activityPermissionState,
+    ) { allTasks, allOccurrences, profile, liveLocation, hasActivityPerm ->
         val currentDate = LocalDate.now(clock)
         val currentTime = LocalTime.now(clock)
 
@@ -96,7 +98,6 @@ class HomeViewModel(
             futureDaysWindow = 14L,
         )
 
-        // Exclude skipped occurrences from today's active target & count each recurring occurrence independently
         val todayItems = expanded.filter { it.effectiveDate == currentDate && !it.isSkipped }
         val totalToday = todayItems.size
         val completedToday = todayItems.count { it.isCompleted }
@@ -115,11 +116,10 @@ class HomeViewModel(
         val previewTasks = allUpcoming.take(4)
         val remainingAfterNext = (allUpcoming.size - if (nextTask != null) 1 else 0).coerceAtLeast(0)
 
-        val (hasLocationPerm, hasActivityPerm) = perms
         val travelSnapshot = TodayTravelSnapshot(
-            localAnchor = anchorResult.anchor,
+            localAnchor = liveLocation.currentLocation?.point,
             localAreaName = null,
-            hasLocationPermission = hasLocationPerm,
+            hasLocationPermission = liveLocation.permissionState.isGranted,
             hasActivityPermission = hasActivityPerm,
             segments = emptyList(),
             todaySteps = null,
@@ -150,6 +150,7 @@ class HomeViewModel(
             measurementSystem = MeasurementSystem.METRIC,
             personalGoals = profile.personalGoals,
             travelSnapshot = travelSnapshot,
+            liveLocationState = liveLocation,
             nextUpcomingTask = nextTask,
             upcomingTasks = previewTasks,
             remainingUpcomingCount = remainingAfterNext,
@@ -187,14 +188,28 @@ class HomeViewModel(
 
     fun refreshLocalContext(context: Context) {
         val snapshot = PermissionStatusHelper.snapshot(context)
-        permissionState.value = snapshot.locationGranted to snapshot.activityRecognitionGranted
-        if (snapshot.locationGranted) {
-            viewModelScope.launch {
-                localAnchorState.value = LocalAreaLocationHelper.readLocalAnchorIfPermitted(context)
-            }
-        } else {
-            localAnchorState.value = LocalAnchorResult(anchor = null)
-        }
+        activityPermissionState.value = snapshot.activityRecognitionGranted
+        liveLocationRepository.refreshNow()
+    }
+
+    fun startLocationUpdates() {
+        liveLocationRepository.startForegroundUpdates()
+    }
+
+    fun stopLocationUpdates() {
+        liveLocationRepository.stopForegroundUpdates()
+    }
+
+    fun setMapAutoFollow(enabled: Boolean) {
+        liveLocationRepository.setAutoFollow(enabled)
+    }
+
+    fun recalibrateHomeReference() {
+        liveLocationRepository.recalibrateReferenceToCurrent()
+    }
+
+    fun resetHomeReference() {
+        liveLocationRepository.resetReferenceLocation()
     }
 
     fun toggleItemCompletion(item: ScheduledTaskItem) {
@@ -218,6 +233,7 @@ class HomeViewModel(
 
     fun deleteProfileData() {
         val oldPhoto = uiState.value.profilePhotoPath
+        liveLocationRepository.resetReferenceLocation()
         viewModelScope.launch {
             ProfilePhotoStorage.deletePhoto(oldPhoto)
             userProfileRepository.clearProfileData(keepOnboardingCompleted = true)
@@ -229,6 +245,7 @@ class HomeViewModel(
             taskRepository: TaskRepository,
             userProfileRepository: UserProfileRepository,
             shellRepository: FoundationShellRepository,
+            liveLocationRepository: LiveLocationRepository,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -236,6 +253,7 @@ class HomeViewModel(
                     taskRepository = taskRepository,
                     userProfileRepository = userProfileRepository,
                     shellRepository = shellRepository,
+                    liveLocationRepository = liveLocationRepository,
                 ) as T
             }
         }

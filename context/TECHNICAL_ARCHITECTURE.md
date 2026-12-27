@@ -161,20 +161,13 @@ Calories:
 - Only calculate when required inputs and a defensible method are available.
 - Make optional rather than blocking activity tracking.
 
-## 9. Maps
+## 9. Maps & Live Location-Centred Home Map (Phase 04)
 
-A map provider is not yet selected.
-
-Before implementation, compare:
-- Licensing and attribution requirements.
-- API key handling.
-- Cost and usage limits.
-- Offline behaviour.
-- Route polyline rendering.
-- Data privacy.
-- Availability in target regions.
-
-Never commit map API keys. Use appropriate local configuration/secrets handling and document setup.
+- **Mapping engine:** MapLibre Native Android SDK (`org.maplibre.gl:android-sdk-opengl:13.8.1`, BSD-2) rendered in `textureMode(true)` inside `LocalTravelMapCard`.
+- **Tile source & attribution:** Configurable OpenStreetMap-compatible vector tiles via `MapTileSourceConfig` (defaulting to OpenFreeMap `https://tiles.openfreemap.org/planet`, OpenMapTiles schema, zero API keys). Visible map attribution (`© OpenFreeMap · OpenStreetMap`) is displayed inside the map card alongside offline/tile-failure recovery (`Offline · Retry`).
+- **Custom visual style (`PAAppMapStyle`):** Warm cream `#F8F5EC` ground in Light mode and deep slate-teal `#122826` in Dark mode, with muted parks/meadows/water/flat building footprints, clean rounded road hierarchies, and zero POI icons, traffic, transit overlays, 3D extrusions, or excessive labels.
+- **Foreground location tracking (`FusedLiveLocationRepository`):** Backed by `com.google.android.gms:play-services-location:21.4.0` (`getCurrentLocation()` initial fresh fix + foreground-only `requestLocationUpdates()` active between `ON_RESUME` and `ON_STOP`). No background location permission, no wake-locks, and raw coordinates are never logged or uploaded.
+- **Local reference point & adaptive zoom (`AdaptiveMapZoomCalculator`, `LocationFixFilter`):** The first valid location fix persists locally in `UserPreferencesRepository` DataStore (`home_ref_lat`, `home_ref_lon`, resettable/recalibratable from Settings). Camera target always stays centered on the latest valid `currentLocation` (when auto-follow is active, with manual pan revealing a `Recenter` control), while zoom smoothly interpolates from distance between saved home reference and current position (`17.5` stationary -> `16.5` at 500 m -> `15.5` at 1 km -> `14.0` at 3 km -> `13.5` at 5 km -> `12.5` at 10 km -> `11.5` at 20 km -> clamped `[6.0, 17.5]`, and capped at `14.2` for approximate fixes). `LocationFixFilter` rejects invalid coordinates, stale fixes, poor accuracy, implausible unconfirmed spikes, and micro-jitter.
 
 ## 10. Notifications and daily summary
 

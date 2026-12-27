@@ -122,6 +122,10 @@ fun ProfileSettingsSheet(
     onReplayOnboarding: () -> Unit,
     onDeleteProfileData: () -> Unit,
     onDismiss: () -> Unit,
+    hasHomeReferenceSaved: Boolean = false,
+    hasCurrentFixForRecalibration: Boolean = false,
+    onRecalibrateHomeReference: () -> Unit = {},
+    onResetHomeReference: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
@@ -470,6 +474,16 @@ fun ProfileSettingsSheet(
                         onRetentionSelected = { retention ->
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             persistMergedProfile { it.copy(localDataRetention = retention) }
+                        },
+                        hasHomeReferenceSaved = hasHomeReferenceSaved,
+                        hasCurrentFixForRecalibration = hasCurrentFixForRecalibration,
+                        onRecalibrateHomeReference = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onRecalibrateHomeReference()
+                        },
+                        onResetHomeReference = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onResetHomeReference()
                         },
                     )
                 }
@@ -1152,6 +1166,10 @@ private fun AccessAndRetentionPane(
     onToggleLocation: (Boolean) -> Unit,
     onOpenAppSettings: () -> Unit,
     onRetentionSelected: (LocalDataRetention) -> Unit,
+    hasHomeReferenceSaved: Boolean,
+    hasCurrentFixForRecalibration: Boolean,
+    onRecalibrateHomeReference: () -> Unit,
+    onResetHomeReference: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md)) {
         // Permissions Card
@@ -1193,10 +1211,54 @@ private fun AccessAndRetentionPane(
                 )
                 PermissionSwitchRow(
                     label = "Location (local 2D map)",
-                    subtitle = if (locationGranted) "Local area enabled" else "Off until you opt in",
+                    subtitle = if (locationGranted) {
+                        "Local streets & adaptive zoom enabled"
+                    } else {
+                        "Off until you opt in (precise mode recommended)"
+                    },
                     checked = locationGranted && userProfile.routeTrackingEnabled,
                     onCheckedChange = onToggleLocation,
                 )
+
+                if (locationGranted || hasHomeReferenceSaved) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = PAAppTheme.colors.borderSubtle,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Home map reference",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (hasHomeReferenceSaved) {
+                                    "Saved locally for distance-based zoom"
+                                } else {
+                                    "Locks automatically on your first location fix"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (hasCurrentFixForRecalibration) {
+                                TextButton(onClick = onRecalibrateHomeReference) {
+                                    Text("Recalibrate")
+                                }
+                            } else if (hasHomeReferenceSaved) {
+                                TextButton(onClick = onResetHomeReference) {
+                                    Text("Reset")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

@@ -11,12 +11,15 @@ import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.profile.userProfileDataStore
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
+import `in`.prashant.paapp.core.location.FusedLiveLocationRepository
+import `in`.prashant.paapp.core.location.LiveLocationRepository
 
 interface AppContainer {
     val taskRepository: TaskRepository
     val userPreferencesRepository: UserPreferencesRepository
     val userProfileRepository: UserProfileRepository
     val foundationShellRepository: FoundationShellRepository
+    val liveLocationRepository: LiveLocationRepository
 }
 
 class DefaultAppContainer(
@@ -46,5 +49,12 @@ class DefaultAppContainer(
 
     override val foundationShellRepository: FoundationShellRepository by lazy {
         FoundationShellRepository()
+    }
+
+    override val liveLocationRepository: LiveLocationRepository by lazy {
+        FusedLiveLocationRepository(
+            context = appContext,
+            userPreferencesRepository = userPreferencesRepository,
+        )
     }
 }

@@ -27,6 +27,8 @@ import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
+import `in`.prashant.paapp.core.location.LiveLocationRepository
+import `in`.prashant.paapp.core.location.NoOpLiveLocationRepository
 import `in`.prashant.paapp.core.navigation.PAAppShell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +87,8 @@ class TimetableRecurrenceUiTest {
                 DataStoreUserProfileRepository(profileDs)
             override val foundationShellRepository: FoundationShellRepository =
                 FoundationShellRepository()
+            override val liveLocationRepository: LiveLocationRepository =
+                NoOpLiveLocationRepository()
         }
     }
 

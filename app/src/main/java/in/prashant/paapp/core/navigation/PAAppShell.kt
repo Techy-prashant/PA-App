@@ -97,6 +97,7 @@ fun PAAppShell(
             taskRepository = appContainer.taskRepository,
             userProfileRepository = appContainer.userProfileRepository,
             shellRepository = appContainer.foundationShellRepository,
+            liveLocationRepository = appContainer.liveLocationRepository,
         ),
     )
     val plannerViewModel: PlannerViewModel = viewModel(
@@ -148,6 +149,11 @@ fun PAAppShell(
                     onThemeModeSelected = onThemeModeSelected,
                     onSaveProfileEdits = homeViewModel::updateProfile,
                     onRefreshLocalContext = { homeViewModel.refreshLocalContext(context) },
+                    onStartLocationUpdates = homeViewModel::startLocationUpdates,
+                    onStopLocationUpdates = homeViewModel::stopLocationUpdates,
+                    onSetMapAutoFollow = homeViewModel::setMapAutoFollow,
+                    onRecalibrateHomeReference = homeViewModel::recalibrateHomeReference,
+                    onResetHomeReference = homeViewModel::resetHomeReference,
                     onReplayOnboarding = onReplayOnboarding,
                     onDeleteProfileData = homeViewModel::deleteProfileData,
                     onToggleTaskCompletion = homeViewModel::toggleItemCompletion,

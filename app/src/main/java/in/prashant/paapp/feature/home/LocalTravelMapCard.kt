@@ -1,5 +1,6 @@
 package `in`.prashant.paapp.feature.home
 
+import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,12 +27,16 @@ import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,16 +51,30 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import `in`.prashant.paapp.core.data.model.AdaptiveMapZoomCalculator
+import `in`.prashant.paapp.core.data.model.GeoPoint
+import `in`.prashant.paapp.core.data.model.LiveLocationState
+import `in`.prashant.paapp.core.data.model.LocationAvailabilityState
+import `in`.prashant.paapp.core.data.model.LocationFix
+import `in`.prashant.paapp.core.data.model.LocationPrecision
 import `in`.prashant.paapp.core.data.model.ProjectedSegment
 import `in`.prashant.paapp.core.data.model.TodayTravelSnapshot
 import `in`.prashant.paapp.core.data.model.TravelActivityMode
 import `in`.prashant.paapp.core.data.model.TravelMapProjector
 import `in`.prashant.paapp.core.design.Lime
+import `in`.prashant.paapp.core.design.MapTileSourceConfig
+import `in`.prashant.paapp.core.design.PAAppMapStyle
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.PeriwinkleDark
 import `in`.prashant.paapp.core.design.PeriwinkleLight
@@ -65,23 +84,47 @@ import `in`.prashant.paapp.core.design.TealDark
 import `in`.prashant.paapp.core.design.TealLight
 import `in`.prashant.paapp.core.design.ThemeMode
 import `in`.prashant.paapp.core.design.tabularNumbers
+import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
+import kotlinx.coroutines.delay
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeOpacity
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.TransitionOptions
+import org.maplibre.android.style.sources.GeoJsonSource
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Topmost themed 2D local area map zoomed tightly to today's travelled segments.
- * Uses distinct cartographic terrain & avenue contrast against Light and Dark backgrounds,
- * colored direction lines + inline mode icons for Walk, Run, and Ride, and zero location-name tags.
+ * Topmost themed 2D local area map on Home.
+ * Renders a custom-styled MapLibre vector street map centered on the latest local position
+ * with deterministic adaptive zoom driven by distance from the user's saved reference location.
+ * Keeps existing PA-App card dimensions, colours, attribution, and offline/permission fallbacks.
  */
 @Composable
 fun LocalTravelMapCard(
     snapshot: TodayTravelSnapshot,
+    liveLocationState: LiveLocationState,
     themeMode: ThemeMode,
     onRequestLocationPermission: () -> Unit,
+    onRetryLocation: () -> Unit,
+    onSetAutoFollow: (Boolean) -> Unit,
     onOpenActivityTab: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val dark = when (themeMode) {
         ThemeMode.LIGHT -> false
@@ -99,20 +142,32 @@ fun LocalTravelMapCard(
     val rideColor = if (dark) PeriwinkleDark else PeriwinkleLight
 
     // Noticeably distinct cartographic ground, park washes, and road contrast in both themes
-    val mapGroundColor = if (dark) Color(0xFF122826) else Color(0xFFDCEBE4)
-    val mapParkColor = if (dark) Color(0xFF1B3C39) else Color(0xFFC2DCD2)
+    val mapGroundColor = if (dark) Color(0xFF122826) else Color(0xFFF8F5EC)
+    val mapParkColor = if (dark) Color(0xFF1B3C39) else Color(0xFFCFE4D7)
     val mapMeadowColor = if (dark) Color(0xFF213825) else Color(0xFFE0F0B8)
-    val mapStreetColor = if (dark) Color(0xFF2D4F4C) else Color(0xFFFBF8F1)
-    val mapArterialColor = if (dark) Color(0xFF6B483B) else Color(0xFFF4C59B)
+    val mapStreetColor = if (dark) Color(0xFF2D4F4C) else Color(0xFFFFFFFF)
+    val mapArterialColor = if (dark) Color(0xFF6B483B) else Color(0xFFF5C79E)
     val mapContourColor = if (dark) Color(0xFF365E59) else Color(0xFFB3CCC2)
     val mapBorderColor = if (dark) Color(0xFF376862) else Color(0xFF9AC0B4)
     val mapFooterColor = if (dark) Color(0xFF17312E) else Color(0xFFEAF3EE)
 
     val badgeInk = if (dark) Color(0xFFF4F1E8) else Color(0xFF1B1C1E)
-    val kmLabel = "%.1f km".format(snapshot.todayDistanceKm)
+    val distanceKm = liveLocationState.distanceFromReferenceKm
+    val isApproximate = liveLocationState.currentLocation?.precision == LocationPrecision.APPROXIMATE ||
+        liveLocationState.availabilityState == LocationAvailabilityState.LIVE_APPROXIMATE
+    val kmLabel = if (isApproximate) {
+        "Approx · ${"%.1f".format(distanceKm)} km"
+    } else {
+        "%.1f km".format(distanceKm)
+    }
+    val hasRealFix = liveLocationState.permissionState.isGranted && liveLocationState.currentLocation != null
+
+    val tileSourceConfig = remember { MapTileSourceConfig() }
+    var tileLoadFailed by remember { mutableStateOf(false) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
 
     val pulseAlpha by animateFloatAsState(
-        targetValue = if (projected.segments.isNotEmpty() || snapshot.hasLocationPermission) 1f else 0.65f,
+        targetValue = if (hasRealFix || projected.segments.isNotEmpty()) 1f else 0.65f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "map_pulse",
     )
@@ -121,7 +176,11 @@ fun LocalTravelMapCard(
         modifier = modifier
             .fillMaxWidth()
             .semantics {
-                contentDescription = "Today's 2D local area map, $kmLabel travelled"
+                contentDescription = if (hasRealFix) {
+                    "Today's 2D local area map, $kmLabel from base, zoom ${"%.1f".format(liveLocationState.targetZoom)}"
+                } else {
+                    "Today's 2D local area map, $kmLabel travelled"
+                }
             },
         shape = MaterialTheme.shapes.extraLarge,
         color = mapGroundColor,
@@ -132,43 +191,63 @@ fun LocalTravelMapCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(182.dp)
-                    .clickable {
-                        if (!snapshot.hasLocationPermission) {
-                            onRequestLocationPermission()
+                    .then(
+                        if (!liveLocationState.permissionState.isGranted) {
+                            Modifier.clickable { onRequestLocationPermission() }
+                        } else if (!hasRealFix && liveLocationState.availabilityState == LocationAvailabilityState.SERVICES_DISABLED) {
+                            Modifier.clickable {
+                                runCatching { context.startActivity(PermissionStatusHelper.locationSettingsIntent()) }
+                            }
+                        } else if (!hasRealFix) {
+                            Modifier.clickable { onOpenActivityTab() }
                         } else {
-                            onOpenActivityTab()
-                        }
-                    },
+                            Modifier
+                        },
+                    ),
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawThemedLocalAreaTerrain(
-                        parkColor = mapParkColor,
-                        meadowColor = mapMeadowColor,
-                        streetColor = mapStreetColor,
-                        arterialColor = mapArterialColor,
-                        contourColor = mapContourColor,
+                if (hasRealFix) {
+                    LiveMapLibreSurface(
+                        fix = liveLocationState.currentLocation!!,
+                        targetZoom = liveLocationState.targetZoom,
+                        isAutoFollowEnabled = liveLocationState.isAutoFollowEnabled,
+                        dark = dark,
+                        groundColor = mapGroundColor,
+                        tileSourceConfig = tileSourceConfig,
+                        reloadNonce = reloadNonce,
+                        onUserGesture = { onSetAutoFollow(false) },
+                        onTileLoadStateChanged = { failed -> tileLoadFailed = failed },
                     )
+                } else {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawThemedLocalAreaTerrain(
+                            parkColor = mapParkColor,
+                            meadowColor = mapMeadowColor,
+                            streetColor = mapStreetColor,
+                            arterialColor = mapArterialColor,
+                            contourColor = mapContourColor,
+                        )
 
-                    if (projected.segments.isNotEmpty()) {
-                        drawTravelSegments(
-                            segments = projected.segments,
-                            focusedMode = focusedMode,
-                            walkColor = walkColor,
-                            runColor = runColor,
-                            rideColor = rideColor,
-                            badgeSurface = mapGroundColor,
-                            badgeInk = badgeInk,
-                        )
-                    } else {
-                        drawLocalAnchorHorizon(
-                            anchorColor = if (snapshot.hasLocationPermission) walkColor else rideColor,
-                            ringColor = mapContourColor,
-                            pulseAlpha = pulseAlpha,
-                        )
+                        if (projected.segments.isNotEmpty()) {
+                            drawTravelSegments(
+                                segments = projected.segments,
+                                focusedMode = focusedMode,
+                                walkColor = walkColor,
+                                runColor = runColor,
+                                rideColor = rideColor,
+                                badgeSurface = mapGroundColor,
+                                badgeInk = badgeInk,
+                            )
+                        } else {
+                            drawLocalAnchorHorizon(
+                                anchorColor = if (liveLocationState.permissionState.isGranted) walkColor else rideColor,
+                                ringColor = mapContourColor,
+                                pulseAlpha = pulseAlpha,
+                            )
+                        }
                     }
                 }
 
-                // Clean top overlay: optional GPS button only if location not granted, plus km counter pill
+                // Top overlay: permission CTA, recenter CTA, and km/distance pill
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -176,27 +255,60 @@ fun LocalTravelMapCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (!snapshot.hasLocationPermission) {
-                        Surface(
-                            shape = CircleShape,
-                            color = PAAppTheme.colors.cardSurface.copy(alpha = 0.94f),
-                            border = BorderStroke(1.dp, mapBorderColor),
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .clickable { onRequestLocationPermission() },
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MyLocation,
-                                    contentDescription = "Enable location",
-                                    tint = rideColor,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                    when {
+                        !liveLocationState.permissionState.isGranted -> {
+                            Surface(
+                                shape = CircleShape,
+                                color = PAAppTheme.colors.cardSurface.copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, mapBorderColor),
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onRequestLocationPermission() },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MyLocation,
+                                        contentDescription = "Enable location",
+                                        tint = rideColor,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
-                    } else {
-                        Spacer(modifier = Modifier.width(1.dp))
+                        hasRealFix && !liveLocationState.isAutoFollowEnabled -> {
+                            Surface(
+                                shape = CircleShape,
+                                color = PAAppTheme.colors.cardSurface.copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, mapBorderColor),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSetAutoFollow(true)
+                                    }
+                                    .semantics { contentDescription = "Recenter map" },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MyLocation,
+                                        contentDescription = null,
+                                        tint = rideColor,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "Recenter",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeInk,
+                                    )
+                                }
+                            }
+                        }
+                        else -> Spacer(modifier = Modifier.width(1.dp))
                     }
 
                     Surface(
@@ -212,27 +324,91 @@ fun LocalTravelMapCard(
                     }
                 }
 
-                // Bottom-left scale bar when path exists
-                if (projected.segments.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(horizontal = PAAppTheme.spacing.md, vertical = PAAppTheme.spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(34.dp)
-                                .height(3.dp)
-                                .clip(CircleShape)
-                                .background(badgeInk.copy(alpha = 0.72f)),
-                        )
-                        Text(
-                            text = projected.scaleLabel,
-                            style = MaterialTheme.typography.labelSmall.tabularNumbers(),
-                            color = badgeInk.copy(alpha = 0.85f),
-                        )
+                // Bottom-left attribution & graceful status indicators
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = PAAppTheme.spacing.md, vertical = PAAppTheme.spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (hasRealFix) {
+                        Surface(
+                            shape = CircleShape,
+                            color = PAAppTheme.colors.cardSurface.copy(alpha = 0.84f),
+                        ) {
+                            Text(
+                                text = tileSourceConfig.attributionText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeInk.copy(alpha = 0.78f),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                        if (tileLoadFailed) {
+                            Surface(
+                                shape = CircleShape,
+                                color = PAAppTheme.colors.cardSurface.copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, mapBorderColor),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        tileLoadFailed = false
+                                        reloadNonce += 1
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = "Retry map tiles",
+                                        tint = runColor,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = "Offline · Retry",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = badgeInk,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (liveLocationState.permissionState.isGranted) {
+                        val statusChip = when (liveLocationState.availabilityState) {
+                            LocationAvailabilityState.SERVICES_DISABLED -> "Location off · Turn on"
+                            LocationAvailabilityState.SEARCHING -> "Finding local streets…"
+                            LocationAvailabilityState.PROVIDER_ERROR -> "Location unavailable · Retry"
+                            else -> null
+                        }
+                        if (statusChip != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = PAAppTheme.colors.cardSurface.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, mapBorderColor),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (liveLocationState.availabilityState == LocationAvailabilityState.SERVICES_DISABLED) {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(PermissionStatusHelper.locationSettingsIntent()),
+                                                )
+                                            }
+                                        } else {
+                                            onRetryLocation()
+                                        }
+                                    },
+                            ) {
+                                Text(
+                                    text = statusChip,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeInk,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -280,6 +456,260 @@ fun LocalTravelMapCard(
         }
     }
 }
+
+@Composable
+private fun LiveMapLibreSurface(
+    fix: LocationFix,
+    targetZoom: Double,
+    isAutoFollowEnabled: Boolean,
+    dark: Boolean,
+    groundColor: Color,
+    tileSourceConfig: MapTileSourceConfig,
+    reloadNonce: Int,
+    onUserGesture: () -> Unit,
+    onTileLoadStateChanged: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    remember(context) {
+        MapLibre.getInstance(context.applicationContext)
+    }
+
+    val mapView = remember(context) {
+        val options = MapLibreMapOptions.createFromAttributes(context)
+            .textureMode(true)
+            .compassEnabled(false)
+            .logoEnabled(false)
+            .attributionEnabled(false)
+            .rotateGesturesEnabled(false)
+            .tiltGesturesEnabled(false)
+            .minZoomPreference(AdaptiveMapZoomCalculator.MIN_ZOOM)
+            .maxZoomPreference(18.5)
+            .foregroundLoadColor(groundColor.toArgb())
+        MapView(context, options)
+    }
+
+    var mapController by remember { mutableStateOf<MapLibreMap?>(null) }
+    var activeStyle by remember { mutableStateOf<Style?>(null) }
+    var hasInitialCameraPositioned by remember { mutableStateOf(false) }
+    var haloExpanded by remember { mutableStateOf(false) }
+
+    // Restrained 1Hz toggle interpolated smoothly on GPU by MapLibre TransitionOptions
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_150L)
+            haloExpanded = !haloExpanded
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, mapView) {
+        val failListener = MapView.OnDidFailLoadingMapListener {
+            onTileLoadStateChanged(true)
+        }
+        val finishListener = MapView.OnDidFinishLoadingMapListener {
+            onTileLoadStateChanged(false)
+        }
+        mapView.addOnDidFailLoadingMapListener(failListener)
+        mapView.addOnDidFinishLoadingMapListener(finishListener)
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                Lifecycle.Event.ON_DESTROY -> mapView.onDestroy()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mapView.removeOnDidFailLoadingMapListener(failListener)
+            mapView.removeOnDidFinishLoadingMapListener(finishListener)
+            mapView.onPause()
+            mapView.onStop()
+            mapView.onDestroy()
+        }
+    }
+
+    // Bind MapLibreMap once ready
+    LaunchedEffect(mapView) {
+        mapView.getMapAsync { map ->
+            map.uiSettings.apply {
+                isCompassEnabled = false
+                isLogoEnabled = false
+                isAttributionEnabled = false
+                isRotateGesturesEnabled = false
+                isTiltGesturesEnabled = false
+            }
+            map.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    onUserGesture()
+                }
+            }
+            mapController = map
+        }
+    }
+
+    // Load or reload custom illustrated style on Light/Dark switch or retry
+    LaunchedEffect(mapController, dark, reloadNonce, tileSourceConfig) {
+        val map = mapController ?: return@LaunchedEffect
+        val styleJson = PAAppMapStyle.buildStyleJson(dark = dark, sourceConfig = tileSourceConfig)
+        activeStyle = null
+        map.setStyle(Style.Builder().fromJson(styleJson)) { loadedStyle ->
+            ensureUserLocationLayers(
+                style = loadedStyle,
+                fix = fix,
+                zoom = targetZoom,
+                dark = dark,
+            )
+            activeStyle = loadedStyle
+            onTileLoadStateChanged(false)
+        }
+    }
+
+    // Sync GeoJSON user marker + accuracy radius + pulse on fix/theme/pulse changes
+    LaunchedEffect(activeStyle, fix, targetZoom, dark, haloExpanded) {
+        val style = activeStyle ?: return@LaunchedEffect
+        updateUserLocationMarker(
+            style = style,
+            fix = fix,
+            zoom = targetZoom,
+            dark = dark,
+            haloExpanded = haloExpanded,
+        )
+    }
+
+    // Keep camera centred on currentLocation when auto-follow is active
+    LaunchedEffect(mapController, activeStyle, fix.point, targetZoom, isAutoFollowEnabled) {
+        val map = mapController ?: return@LaunchedEffect
+        if (activeStyle == null || !isAutoFollowEnabled) return@LaunchedEffect
+        val update = CameraUpdateFactory.newLatLngZoom(
+            LatLng(fix.point.latitude, fix.point.longitude),
+            targetZoom,
+        )
+        if (!hasInitialCameraPositioned) {
+            map.moveCamera(update)
+            hasInitialCameraPositioned = true
+        } else {
+            map.animateCamera(update, 650)
+        }
+    }
+
+    AndroidView(
+        factory = { mapView },
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+private fun ensureUserLocationLayers(
+    style: Style,
+    fix: LocationFix,
+    zoom: Double,
+    dark: Boolean,
+) {
+    if (style.getSource(PAAppMapStyle.USER_LOCATION_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(PAAppMapStyle.USER_LOCATION_SOURCE_ID, pointGeoJson(fix.point)))
+    }
+    val dotHex = markerCoreColorHex(fix.precision, dark)
+    val collarHex = if (dark) "#122826" else "#FFFFFF"
+    val accRadius = accuracyRadiusPx(fix.point.latitude, fix.accuracyMeters, zoom)
+
+    if (style.getLayer(PAAppMapStyle.USER_ACCURACY_LAYER_ID) == null) {
+        val accuracyLayer = CircleLayer(PAAppMapStyle.USER_ACCURACY_LAYER_ID, PAAppMapStyle.USER_LOCATION_SOURCE_ID).withProperties(
+            circleRadius(accRadius),
+            circleColor(dotHex),
+            circleOpacity(0.11f),
+            circleStrokeWidth(1.2f),
+            circleStrokeColor(dotHex),
+            circleStrokeOpacity(0.28f),
+        ).apply {
+            setCircleRadiusTransition(TransitionOptions(450L, 0L))
+        }
+        style.addLayer(accuracyLayer)
+    }
+
+    if (style.getLayer(PAAppMapStyle.USER_HALO_LAYER_ID) == null) {
+        val haloLayer = CircleLayer(PAAppMapStyle.USER_HALO_LAYER_ID, PAAppMapStyle.USER_LOCATION_SOURCE_ID).withProperties(
+            circleRadius(14f),
+            circleColor(dotHex),
+            circleOpacity(0.18f),
+        ).apply {
+            setCircleRadiusTransition(TransitionOptions(1_100L, 0L))
+            setCircleOpacityTransition(TransitionOptions(1_100L, 0L))
+        }
+        style.addLayer(haloLayer)
+    }
+
+    if (style.getLayer(PAAppMapStyle.USER_COLLAR_LAYER_ID) == null) {
+        style.addLayer(
+            CircleLayer(PAAppMapStyle.USER_COLLAR_LAYER_ID, PAAppMapStyle.USER_LOCATION_SOURCE_ID).withProperties(
+                circleRadius(8.5f),
+                circleColor(collarHex),
+                circleOpacity(0.96f),
+            ),
+        )
+    }
+
+    if (style.getLayer(PAAppMapStyle.USER_DOT_LAYER_ID) == null) {
+        style.addLayer(
+            CircleLayer(PAAppMapStyle.USER_DOT_LAYER_ID, PAAppMapStyle.USER_LOCATION_SOURCE_ID).withProperties(
+                circleRadius(5.5f),
+                circleColor(dotHex),
+                circleOpacity(1f),
+            ),
+        )
+    }
+}
+
+private fun updateUserLocationMarker(
+    style: Style,
+    fix: LocationFix,
+    zoom: Double,
+    dark: Boolean,
+    haloExpanded: Boolean,
+) {
+    style.getSourceAs<GeoJsonSource>(PAAppMapStyle.USER_LOCATION_SOURCE_ID)
+        ?.setGeoJson(pointGeoJson(fix.point))
+
+    val dotHex = markerCoreColorHex(fix.precision, dark)
+    val collarHex = if (dark) "#122826" else "#FFFFFF"
+    val accRadius = accuracyRadiusPx(fix.point.latitude, fix.accuracyMeters, zoom)
+
+    style.getLayerAs<CircleLayer>(PAAppMapStyle.USER_ACCURACY_LAYER_ID)?.setProperties(
+        circleRadius(accRadius),
+        circleColor(dotHex),
+        circleStrokeColor(dotHex),
+    )
+    style.getLayerAs<CircleLayer>(PAAppMapStyle.USER_HALO_LAYER_ID)?.setProperties(
+        circleRadius(if (haloExpanded) 19f else 13.5f),
+        circleColor(dotHex),
+        circleOpacity(if (haloExpanded) 0.08f else 0.22f),
+    )
+    style.getLayerAs<CircleLayer>(PAAppMapStyle.USER_COLLAR_LAYER_ID)?.setProperties(
+        circleColor(collarHex),
+    )
+    style.getLayerAs<CircleLayer>(PAAppMapStyle.USER_DOT_LAYER_ID)?.setProperties(
+        circleColor(dotHex),
+    )
+}
+
+private fun markerCoreColorHex(precision: LocationPrecision, dark: Boolean): String = when (precision) {
+    LocationPrecision.APPROXIMATE -> if (dark) "#5CC1B8" else "#247E78"
+    LocationPrecision.NONE,
+    LocationPrecision.PRECISE,
+    -> if (dark) "#9BA0F5" else "#777DE8"
+}
+
+private fun accuracyRadiusPx(latitude: Double, accuracyMeters: Float, zoom: Double): Float {
+    val metersPerDp = (156543.03392 * cos(Math.toRadians(latitude)).coerceAtLeast(0.2)) / 2.0.pow(zoom)
+    return (accuracyMeters / metersPerDp).toFloat().coerceIn(14f, 64f)
+}
+
+private fun pointGeoJson(point: GeoPoint): String =
+    """{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[${point.longitude},${point.latitude}]},"properties":{}}]}"""
 
 @Composable
 private fun TravelModeLegendChip(
@@ -348,7 +778,6 @@ private fun DrawScope.drawThemedLocalAreaTerrain(
     val w = size.width
     val h = size.height
 
-    // Distinct cartographic park & meadow zones
     drawCircle(
         color = parkColor,
         radius = h * 0.44f,
@@ -365,13 +794,11 @@ private fun DrawScope.drawThemedLocalAreaTerrain(
         center = Offset(w * 0.56f, h * 0.10f),
     )
 
-    // Secondary neighborhood street network
     drawLine(streetColor, Offset(-w * 0.05f, h * 0.32f), Offset(w * 1.05f, h * 0.24f), strokeWidth = 10f, cap = StrokeCap.Round)
     drawLine(streetColor, Offset(-w * 0.05f, h * 0.76f), Offset(w * 1.05f, h * 0.66f), strokeWidth = 9f, cap = StrokeCap.Round)
     drawLine(streetColor, Offset(w * 0.24f, -h * 0.05f), Offset(w * 0.32f, h * 1.05f), strokeWidth = 9f, cap = StrokeCap.Round)
     drawLine(streetColor, Offset(w * 0.72f, -h * 0.05f), Offset(w * 0.63f, h * 1.05f), strokeWidth = 11f, cap = StrokeCap.Round)
 
-    // Main curved arterial avenue with warm Tangerine casing accent
     val arterial = Path().apply {
         moveTo(-w * 0.04f, h * 0.56f)
         quadraticTo(w * 0.46f, h * 0.40f, w * 1.04f, h * 0.54f)
@@ -379,7 +806,6 @@ private fun DrawScope.drawThemedLocalAreaTerrain(
     drawPath(arterial, color = arterialColor, style = Stroke(width = 12f, cap = StrokeCap.Round))
     drawPath(arterial, color = streetColor, style = Stroke(width = 6.5f, cap = StrokeCap.Round))
 
-    // Subtle elevation contour ring
     val contour = Path().apply {
         moveTo(w * 0.06f, h * 0.18f)
         quadraticTo(w * 0.36f, h * 0.22f, w * 0.54f, -h * 0.04f)

@@ -32,6 +32,8 @@ import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.di.AppContainer
+import `in`.prashant.paapp.core.location.LiveLocationRepository
+import `in`.prashant.paapp.core.location.NoOpLiveLocationRepository
 import `in`.prashant.paapp.core.navigation.PAAppShell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +83,7 @@ class OnboardingAndPersonalisationUiTest {
             override val userPreferencesRepository: UserPreferencesRepository = DataStoreUserPreferencesRepository(themeDs)
             override val userProfileRepository: UserProfileRepository = DataStoreUserProfileRepository(profileDs)
             override val foundationShellRepository: FoundationShellRepository = FoundationShellRepository()
+            override val liveLocationRepository: LiveLocationRepository = NoOpLiveLocationRepository()
         }
     }
 
@@ -194,6 +197,9 @@ class OnboardingAndPersonalisationUiTest {
 
         // Open personalised Home
         composeRule.onNodeWithText("Open Home").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Prashant", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNode(hasText("Prashant", substring = true) and isHeading()).assertIsDisplayed()
 
         // Delete personal profile from Profile & Settings

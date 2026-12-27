@@ -74,7 +74,7 @@ class OfflineTaskRepositoryAndViewModelTest {
         val tomorrow = today.plusDays(1)
         val yesterday = today.minusDays(1)
 
-        val homeViewModel = HomeViewModel(repository, profileRepo, shellRepository, fixedClock)
+        val homeViewModel = HomeViewModel(repository, profileRepo, shellRepository, clock = fixedClock)
         val plannerViewModel = PlannerViewModel(repository, shellRepository, fixedClock)
 
         val homeNoName = homeViewModel.uiState.first { !it.isLoading }
@@ -155,7 +155,7 @@ class OfflineTaskRepositoryAndViewModelTest {
         val today = LocalDate.now(fixedClock) // 2026-12-27 (Sunday)
         val monday = today.plusDays(1)          // 2026-12-28 (Monday)
 
-        val homeViewModel = HomeViewModel(repository, profileRepo, shellRepository, fixedClock)
+        val homeViewModel = HomeViewModel(repository, profileRepo, shellRepository, clock = fixedClock)
         val plannerViewModel = PlannerViewModel(repository, shellRepository, fixedClock)
 
         val seriesId = repository.createRecurringTask(

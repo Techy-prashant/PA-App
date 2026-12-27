@@ -48,8 +48,9 @@
 - Implemented deterministic `RecurrenceEngine` handling week/month/year boundaries, leap years, timed-before-untimed ordering, occurrence complete/skip/reschedule overrides, series edits, and stopping future occurrences while keeping completed history.
 - Integrated recurring occurrences cleanly into `PlannerViewModel`/`PlannerScreen`, `HomeViewModel`, `TaskEditorBottomSheet`, and `RecurringOccurrenceSheet`.
 - Replaced emoji-like human profile avatars with 10 original Gmail-inspired VectorDrawable portraits (`portrait_*.xml`) while preserving Animals & World categories.
+- Replaced the Home decorative map Canvas with a custom-styled MapLibre Native vector street map (`PAAppMapStyle` + configurable OpenFreeMap tiles) centred on live foreground `FusedLocationProviderClient` updates (`FusedLiveLocationRepository`), persisting a local DataStore Home reference point for deterministic adaptive distance-based zoom (`AdaptiveMapZoomCalculator`, `LocationFixFilter`), manual pan + `Recenter`, approximate vs precise handling, and offline retry.
 
-**Acceptance Criteria:** Room `1 -> 2` migration test, recurrence/occurrence unit & Compose UI tests, lint, debug build, and emulator walkthrough pass cleanly.
+**Acceptance Criteria:** Room `1 -> 2` migration test, recurrence/occurrence unit & Compose UI tests, adaptive zoom & filter unit/UI tests, lint, debug build, and emulator walkthrough + simulated coordinate zoom checks pass cleanly.
 
 ---
 

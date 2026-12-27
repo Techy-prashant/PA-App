@@ -38,6 +38,8 @@ import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
+import `in`.prashant.paapp.core.location.LiveLocationRepository
+import `in`.prashant.paapp.core.location.NoOpLiveLocationRepository
 import `in`.prashant.paapp.core.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +97,7 @@ class PAAppShellNavigationTest {
             override val userPreferencesRepository: UserPreferencesRepository = prefsRepo
             override val userProfileRepository: UserProfileRepository = profileRepo
             override val foundationShellRepository: FoundationShellRepository = shellRepo
+            override val liveLocationRepository: LiveLocationRepository = NoOpLiveLocationRepository()
         }
     }
 
@@ -178,7 +181,13 @@ class PAAppShellNavigationTest {
 
         composeRule.onNodeWithText("Buy fresh groceries").assertIsDisplayed()
         composeRule.onNodeWithText("Buy fresh groceries").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithContentDescription("Delete task").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithContentDescription("Delete task").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Delete task?").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Delete task?").assertIsDisplayed()
         composeRule.onNodeWithText("Delete").performClick()
         composeRule.waitForIdle()
