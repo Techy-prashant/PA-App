@@ -42,16 +42,21 @@ app/
       core/
         common/
         data/
+          local/       # PAAppDatabase, TaskEntity, TaskDao, RoomTypeConverters
+          model/       # Task domain model
+          preferences/ # DataStore UserPreferencesRepository
+          repository/  # TaskRepository & OfflineTaskRepository
         design/
-        di/
+        di/            # AppContainer
         navigation/
       feature/
-        activity/
-        home/
-        planner/
+        activity/      # ActivityScreen & ActivityViewModel
+        home/          # HomeScreen & HomeViewModel
+        planner/       # PlannerScreen & PlannerViewModel
     res/
       font/       # Manrope Regular, Medium, SemiBold, Bold
       values/     # Light/Dark/System theme resources & strings
+  schemas/        # Room exported JSON schemas (for safe migrations)
   src/test/
   src/androidTest/
 context/
@@ -73,13 +78,13 @@ The approved visual direction is warm, playful and minimal, with Warm Cream (`#F
 
 ## 5. Persistence and offline-first behaviour
 
-Proposed local-first stack:
+Current local-first persistence baseline (Phase 02):
 
-- Room for structured relational records.
-- DataStore for preferences and small settings.
-- No account or cloud backend required for the first release.
+- **Room (`2.8.5` via KSP `2.3.16`):** `PAAppDatabase` (`version = 1`, `exportSchema = true`, no `fallbackToDestructiveMigration`), `TaskEntity` (`tasks` table with `scheduled_date`/`scheduled_time` and `is_completed` indexes), `RoomTypeConverters` (`LocalDate` ISO-8601 string, `LocalTime` seconds-of-day), `TaskDao`, and `OfflineTaskRepository`.
+- **DataStore Preferences (`1.3.0`):** `DataStoreUserPreferencesRepository` (`pa_app_preferences`) persisting `ThemeMode` (`SYSTEM`, `LIGHT`, `DARK`), collected via `MainViewModel` with an initial `Loading` state to avoid theme flicker on app launch.
+- No account or cloud backend required.
 
-Suggested entities (refine after modelling):
+Future entities (only added in their respective scoped phases):
 
 - `Task`
 - `RecurrenceRule`

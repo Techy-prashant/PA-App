@@ -23,11 +23,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +30,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.data.DayChipItem
-import `in`.prashant.paapp.core.data.FoundationShellRepository
+import `in`.prashant.paapp.core.data.model.Task
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppEmptyStateCard
 import `in`.prashant.paapp.core.design.PAAppSectionHeader
@@ -46,17 +41,15 @@ import java.time.LocalDate
 
 @Composable
 fun PlannerScreen(
-    repository: FoundationShellRepository,
+    uiState: PlannerUiState,
+    onDateSelected: (LocalDate) -> Unit,
     onQuickCreateClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val weekDays = remember { repository.buildWeekStrip() }
-    val tasks = remember { repository.getInitialPlannerItems() }
-    var selectedDateIso by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val weekRowState = rememberLazyListState()
 
-    LaunchedEffect(weekDays) {
-        val todayIndex = weekDays.indexOfFirst { it.isToday }
+    LaunchedEffect(uiState.weekDays) {
+        val todayIndex = uiState.weekDays.indexOfFirst { it.isToday }
         if (todayIndex >= 0) {
             weekRowState.scrollToItem(todayIndex)
         }
@@ -96,36 +89,53 @@ fun PlannerScreen(
                 horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
             ) {
                 items(
-                    items = weekDays,
+                    items = uiState.weekDays,
                     key = { it.date.toString() },
                 ) { day ->
                     DaySelectorChip(
                         day = day,
-                        selected = day.date.toString() == selectedDateIso,
-                        onClick = { selectedDateIso = day.date.toString() },
+                        selected = day.date == uiState.selectedDate,
+                        onClick = { onDateSelected(day.date) },
                     )
                 }
             }
         }
 
-        item(key = "planner_upcoming_section") {
-            Column(verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm)) {
-                PAAppSectionHeader(
-                    title = "Schedule & tasks",
-                    subtitle = "Selected day: $selectedDateIso",
-                )
+        item(key = "planner_section_header") {
+            PAAppSectionHeader(
+                title = "Schedule & tasks",
+                subtitle = "Selected day: ${uiState.selectedDate}",
+            )
+        }
 
-                if (tasks.isEmpty()) {
-                    PAAppEmptyStateCard(
-                        icon = Icons.AutoMirrored.Rounded.EventNote,
-                        title = "Your timetable is clear",
-                        message = "No tasks, reminders, or alarms are scheduled for this day yet. Use + to start planning.",
-                        iconContainerColor = PAAppTheme.colors.reminderContainer,
-                        iconTint = PAAppTheme.colors.onReminderContainer,
-                        actionLabel = "Add to Planner",
-                        onActionClick = onQuickCreateClick,
+        if (uiState.errorMessage != null) {
+            item(key = "planner_error") {
+                PAAppSurfaceCard {
+                    Text(
+                        text = uiState.errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
+            }
+        } else if (!uiState.isLoading && uiState.tasks.isEmpty()) {
+            item(key = "planner_empty_state") {
+                PAAppEmptyStateCard(
+                    icon = Icons.AutoMirrored.Rounded.EventNote,
+                    title = "Your timetable is clear",
+                    message = "No tasks, reminders, or alarms are scheduled for this day yet. Use + to start planning.",
+                    iconContainerColor = PAAppTheme.colors.reminderContainer,
+                    iconTint = PAAppTheme.colors.onReminderContainer,
+                    actionLabel = "Add to Planner",
+                    onActionClick = onQuickCreateClick,
+                )
+            }
+        } else if (uiState.tasks.isNotEmpty()) {
+            items(
+                items = uiState.tasks,
+                key = { it.id },
+            ) { task ->
+                PlannerTaskPreviewCard(task = task)
             }
         }
 
@@ -160,6 +170,40 @@ fun PlannerScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PlannerTaskPreviewCard(task: Task) {
+    PAAppSurfaceCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = task.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            val timeLabel = task.scheduledTime?.toString()
+            if (timeLabel != null) {
+                PAAppBadgePill(
+                    text = timeLabel,
+                    containerColor = PAAppTheme.colors.subtleSurface,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (!task.description.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(PAAppTheme.spacing.xxs))
+            Text(
+                text = task.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

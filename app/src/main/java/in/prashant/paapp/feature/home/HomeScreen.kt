@@ -32,7 +32,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppEmptyStateCard
 import `in`.prashant.paapp.core.design.PAAppIconButton
@@ -55,14 +53,13 @@ import `in`.prashant.paapp.core.design.tabularNumbers
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    repository: FoundationShellRepository,
+    uiState: HomeUiState,
     currentThemeMode: ThemeMode,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onNavigateToPlanner: () -> Unit,
     onNavigateToActivity: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val snapshot = remember { repository.getHomeOverview() }
     var showProfileSettings by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
@@ -79,8 +76,8 @@ fun HomeScreen(
     ) {
         item(key = "home_header") {
             HomeHeader(
-                dateLabel = snapshot.dateLabel,
-                greeting = snapshot.greeting,
+                dateLabel = uiState.dateLabel,
+                greeting = uiState.greeting,
                 onProfileClick = { showProfileSettings = true },
             )
         }
@@ -98,14 +95,14 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     PAAppBadgePill(
-                        text = "Foundation",
+                        text = "Local-first",
                         containerColor = PAAppTheme.colors.highlight,
                         contentColor = PAAppTheme.colors.onHighlight,
                     )
                 }
                 Spacer(modifier = Modifier.height(PAAppTheme.spacing.sm))
                 LinearProgressIndicator(
-                    progress = { snapshot.todayProgressFraction },
+                    progress = { uiState.todayProgressFraction },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)
@@ -115,9 +112,13 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(PAAppTheme.spacing.sm))
                 Text(
-                    text = snapshot.todayProgressLabel,
+                    text = uiState.errorMessage ?: uiState.todayProgressLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (uiState.errorMessage != null) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
         }
@@ -140,12 +141,12 @@ fun HomeScreen(
                     ) {
                         MetricTile(
                             label = "Steps today",
-                            value = snapshot.stepsSummary,
+                            value = uiState.stepsSummary,
                             modifier = Modifier.weight(1f),
                         )
                         MetricTile(
                             label = "Distance",
-                            value = snapshot.distanceSummary,
+                            value = uiState.distanceSummary,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -161,7 +162,7 @@ fun HomeScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = snapshot.dailyGoalSummary,
+                            text = uiState.dailyGoalSummary,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -176,15 +177,30 @@ fun HomeScreen(
                     title = "Upcoming reminders & alarms",
                     subtitle = "Your next time-sensitive commitments",
                 )
-                PAAppEmptyStateCard(
-                    icon = Icons.Rounded.NotificationsNone,
-                    title = "Nothing scheduled yet",
-                    message = "Tasks, gentle reminders, and focus alarms added in Planner will appear here.",
-                    iconContainerColor = PAAppTheme.colors.reminderContainer,
-                    iconTint = PAAppTheme.colors.onReminderContainer,
-                    actionLabel = "Go to Planner",
-                    onActionClick = onNavigateToPlanner,
-                )
+                if (uiState.upcomingTasks.isEmpty()) {
+                    PAAppEmptyStateCard(
+                        icon = Icons.Rounded.NotificationsNone,
+                        title = "Nothing scheduled yet",
+                        message = "Tasks, gentle reminders, and focus alarms added in Planner will appear here.",
+                        iconContainerColor = PAAppTheme.colors.reminderContainer,
+                        iconTint = PAAppTheme.colors.onReminderContainer,
+                        actionLabel = "Go to Planner",
+                        onActionClick = onNavigateToPlanner,
+                    )
+                } else {
+                    PAAppSurfaceCard {
+                        Text(
+                            text = "${uiState.upcomingTasks.size} upcoming item(s) saved locally for today.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(PAAppTheme.spacing.sm))
+                        PAAppSecondaryButton(
+                            text = "View in Planner",
+                            onClick = onNavigateToPlanner,
+                        )
+                    }
+                }
             }
         }
     }

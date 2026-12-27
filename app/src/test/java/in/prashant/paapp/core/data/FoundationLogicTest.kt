@@ -1,8 +1,6 @@
 package `in`.prashant.paapp.core.data
 
 import `in`.prashant.paapp.core.common.QuickCreateOption
-import `in`.prashant.paapp.core.common.ThemeStateHolder
-import `in`.prashant.paapp.core.design.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,22 +23,9 @@ class FoundationLogicTest {
     }
 
     @Test
-    fun initialPlannerAndActivityStates_areEmpty() {
+    fun initialActivityState_isEmpty() {
         val repository = FoundationShellRepository()
-        assertTrue(repository.getInitialPlannerItems().isEmpty())
         assertTrue(repository.getInitialActivityRecords().isEmpty())
-    }
-
-    @Test
-    fun themeStateHolder_updatesSelectedThemeMode() {
-        val holder = ThemeStateHolder()
-        assertEquals(ThemeMode.SYSTEM, holder.themeMode.value)
-
-        holder.setThemeMode(ThemeMode.DARK)
-        assertEquals(ThemeMode.DARK, holder.themeMode.value)
-
-        holder.setThemeMode(ThemeMode.LIGHT)
-        assertEquals(ThemeMode.LIGHT, holder.themeMode.value)
     }
 
     @Test

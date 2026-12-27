@@ -23,11 +23,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +30,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.data.DayChipItem
-import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppEmptyStateCard
 import `in`.prashant.paapp.core.design.PAAppSectionHeader
@@ -46,17 +40,15 @@ import java.time.LocalDate
 
 @Composable
 fun ActivityScreen(
-    repository: FoundationShellRepository,
+    uiState: ActivityUiState,
+    onHistoryDateSelected: (LocalDate) -> Unit,
     onQuickCreateClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val weekDays = remember { repository.buildWeekStrip() }
-    val records = remember { repository.getInitialActivityRecords() }
-    var selectedHistoryDateIso by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val historyRowState = rememberLazyListState()
 
-    LaunchedEffect(weekDays) {
-        val todayIndex = weekDays.indexOfFirst { it.isToday }
+    LaunchedEffect(uiState.weekDays) {
+        val todayIndex = uiState.weekDays.indexOfFirst { it.isToday }
         if (todayIndex >= 0) {
             historyRowState.scrollToItem(todayIndex)
         }
@@ -108,13 +100,13 @@ fun ActivityScreen(
                 ) {
                     ActivitySummaryCard(
                         label = "Steps",
-                        value = "0",
+                        value = uiState.stepsDisplay,
                         caption = "Step sensor connects in Activity phase",
                         modifier = Modifier.weight(1f),
                     )
                     ActivitySummaryCard(
                         label = "Distance",
-                        value = "0.0 km",
+                        value = uiState.distanceDisplay,
                         caption = "Session & step distances kept distinct",
                         modifier = Modifier.weight(1f),
                     )
@@ -134,24 +126,24 @@ fun ActivityScreen(
                     horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
                 ) {
                     items(
-                        items = weekDays,
+                        items = uiState.weekDays,
                         key = { it.date.toString() },
                     ) { day ->
                         HistoryDatePill(
                             day = day,
-                            selected = day.date.toString() == selectedHistoryDateIso,
-                            onClick = { selectedHistoryDateIso = day.date.toString() },
+                            selected = day.date == uiState.selectedHistoryDate,
+                            onClick = { onHistoryDateSelected(day.date) },
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(PAAppTheme.spacing.xxs))
 
-                if (records.isEmpty()) {
+                if (uiState.records.isEmpty()) {
                     PAAppEmptyStateCard(
                         icon = Icons.AutoMirrored.Rounded.DirectionsRun,
                         title = "No recorded activity",
-                        message = "No walking, running, or travel records exist for $selectedHistoryDateIso yet. Start an activity once tracking is enabled.",
+                        message = "No walking, running, or travel records exist for ${uiState.selectedHistoryDate} yet. Start an activity once tracking is enabled.",
                         iconContainerColor = PAAppTheme.colors.activityContainer,
                         iconTint = PAAppTheme.colors.onActivityContainer,
                         actionLabel = "Quick create",

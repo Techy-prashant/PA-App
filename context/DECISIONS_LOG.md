@@ -49,6 +49,15 @@
 - **Decision:** Primary bottom navigation contains **exactly three destinations**: **Home**, **Planner**, and **Activity**, plus a global floating **`+`** quick-creation action. Settings is accessed from Home; historical records are organised by date inside Activity. Neither `Settings` nor `Folders` is a bottom navigation tab.
 - **Rationale:** Explicit product-owner override resolving earlier `Home / Add / Folders` vs `Today / Timetable` documentation conflicts.
 
+### DEC-007 — Phase 02 Local Persistence Stack (Room + KSP + DataStore)
+- **Date:** 2026-12-27
+- **Status:** Approved / Implemented
+- **Decision:**
+  - Use **Room `2.8.5`** with **KSP `2.3.16`** (`exportSchema = true` into `app/schemas/`, explicit migrations without destructive fallback in production).
+  - Store `TaskEntity.scheduledDate` (`LocalDate`) as ISO-8601 `String` and `scheduledTime` (`LocalTime?`) as `Int?` (`toSecondOfDay()`) via `RoomTypeConverters` for deterministic chronological SQL sorting without timezone drift.
+  - Use **DataStore Preferences `1.3.0`** (`pa_app_preferences`) for `ThemeMode`, gating initial UI composition in `MainActivity` on `AppThemeUiState.Ready` to prevent theme flicker on cold start.
+- **Rationale:** Verified compatible with AGP `9.5.3` (`compileSdk = 37`, Kotlin `2.2.10`) and satisfies offline-first, non-destructive persistence requirements.
+
 ---
 
 ## Remaining Open Decisions (Deferred to Future Phases)

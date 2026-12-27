@@ -26,11 +26,17 @@
 
 ---
 
-## Phase 02: Local Persistence & Core Planner Foundation
-**Objective:** Introduce Room + DataStore persistence and core Task / Timetable CRUD.
-- Implement Room entities/DAOs and repositories for tasks, recurring rules, and completion occurrences.
-- Connect Planner and Home "Up Next" overview to persisted local data.
-- Connect Settings theme preference (Light / Dark / System) to DataStore.
+## Phase 02: Local Persistence Foundation *(Completed)*
+**Objective:** Introduce Room + DataStore persistence infrastructure and ViewModel state wiring.
+- Implemented `PAAppDatabase` (Room `2.8.5` + KSP `2.3.16`, `exportSchema = true`, no destructive fallback), `TaskEntity` (indexed `tasks` table), `RoomTypeConverters`, `TaskDao`, and `OfflineTaskRepository`.
+- Implemented `DataStoreUserPreferencesRepository` (`1.3.0`) persisting `ThemeMode` across app restarts with anti-flicker loading handling in `MainViewModel` / `MainActivity`.
+- Integrated `HomeViewModel`, `PlannerViewModel`, and `ActivityViewModel` via `DefaultAppContainer`.
+
+**Acceptance Criteria:** Room in-memory CRUD/date-filter tests, DataStore persistence/restart tests, lint, debug build, and emulator navigation/theme checks pass.
+
+## Phase 03: Task & Timetable Management UI
+**Objective:** Build task creation, editing, completion toggling, and daily timetable management on top of Phase 02 persistence.
+- Resolve `SCOPE-01` overlapping-task policy and connect the floating `+` Task flow and Planner screen to persisted Room tasks.
 
 ---
 

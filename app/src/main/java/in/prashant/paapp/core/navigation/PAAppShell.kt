@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -49,11 +48,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -68,8 +68,11 @@ import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
 import `in`.prashant.paapp.core.di.AppContainer
 import `in`.prashant.paapp.feature.activity.ActivityScreen
+import `in`.prashant.paapp.feature.activity.ActivityViewModel
 import `in`.prashant.paapp.feature.home.HomeScreen
+import `in`.prashant.paapp.feature.home.HomeViewModel
 import `in`.prashant.paapp.feature.planner.PlannerScreen
+import `in`.prashant.paapp.feature.planner.PlannerViewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,6 +89,24 @@ fun PAAppShell(
     var showCreateSheet by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+
+    val homeViewModel: HomeViewModel = viewModel(
+        factory = HomeViewModel.provideFactory(
+            taskRepository = appContainer.taskRepository,
+            shellRepository = appContainer.foundationShellRepository,
+        ),
+    )
+    val plannerViewModel: PlannerViewModel = viewModel(
+        factory = PlannerViewModel.provideFactory(
+            taskRepository = appContainer.taskRepository,
+            shellRepository = appContainer.foundationShellRepository,
+        ),
+    )
+    val activityViewModel: ActivityViewModel = viewModel(
+        factory = ActivityViewModel.provideFactory(
+            shellRepository = appContainer.foundationShellRepository,
+        ),
+    )
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -130,8 +151,9 @@ fun PAAppShell(
                 .padding(innerPadding),
         ) {
             composable(TopLevelDestination.HOME.route) {
+                val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
                 HomeScreen(
-                    repository = appContainer.foundationShellRepository,
+                    uiState = homeUiState,
                     currentThemeMode = currentThemeMode,
                     onThemeModeSelected = onThemeModeSelected,
                     onNavigateToPlanner = {
@@ -143,14 +165,18 @@ fun PAAppShell(
                 )
             }
             composable(TopLevelDestination.PLANNER.route) {
+                val plannerUiState by plannerViewModel.uiState.collectAsStateWithLifecycle()
                 PlannerScreen(
-                    repository = appContainer.foundationShellRepository,
+                    uiState = plannerUiState,
+                    onDateSelected = plannerViewModel::selectDate,
                     onQuickCreateClick = { showCreateSheet = true },
                 )
             }
             composable(TopLevelDestination.ACTIVITY.route) {
+                val activityUiState by activityViewModel.uiState.collectAsStateWithLifecycle()
                 ActivityScreen(
-                    repository = appContainer.foundationShellRepository,
+                    uiState = activityUiState,
+                    onHistoryDateSelected = activityViewModel::selectHistoryDate,
                     onQuickCreateClick = { showCreateSheet = true },
                 )
             }
