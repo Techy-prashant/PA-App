@@ -144,7 +144,6 @@ fun PAAppShell(
                     onThemeModeSelected = onThemeModeSelected,
                     onSaveProfileEdits = homeViewModel::updateProfile,
                     onRefreshLocalContext = { homeViewModel.refreshLocalContext(context) },
-                    onCycleGreeting = homeViewModel::cycleGreeting,
                     onReplayOnboarding = onReplayOnboarding,
                     onDeleteProfileData = homeViewModel::deleteProfileData,
                     onToggleTaskCompletion = homeViewModel::toggleTaskCompletion,
@@ -184,7 +183,6 @@ fun PAAppShell(
                 ActivityScreen(
                     uiState = activityUiState,
                     onHistoryDateSelected = activityViewModel::selectHistoryDate,
-                    onQuickCreateClick = { showCreateSheet = true },
                     bottomContentPadding = bottomClearance,
                 )
             }

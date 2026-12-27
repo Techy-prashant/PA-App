@@ -31,7 +31,6 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.random.Random
 
 data class HomeUiState(
     val greeting: String,
@@ -68,7 +67,6 @@ class HomeViewModel(
     private val userProfileRepository: UserProfileRepository,
     shellRepository: FoundationShellRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
-    initialGreetingSalt: Int = 0,
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
@@ -77,15 +75,13 @@ class HomeViewModel(
 
     private val localAnchorState = MutableStateFlow(LocalAnchorResult(anchor = null))
     private val permissionState = MutableStateFlow(Pair(false, false))
-    private val greetingSaltState = MutableStateFlow(initialGreetingSalt)
 
     val uiState: StateFlow<HomeUiState> = combine(
         taskRepository.observeAllTasks(),
         userProfileRepository.userProfile,
         localAnchorState,
         permissionState,
-        greetingSaltState,
-    ) { allTasks, profile, anchorResult, perms, salt ->
+    ) { allTasks, profile, anchorResult, perms ->
         val currentDate = LocalDate.now(clock)
         val currentTime = LocalTime.now(clock)
         val todayTasks = allTasks.filter { it.scheduledDate == currentDate }
@@ -122,7 +118,7 @@ class HomeViewModel(
             greeting = PersonalisationDefaults.buildPersonalGreeting(
                 profile = profile,
                 currentTime = currentTime,
-                sessionSalt = salt,
+                sessionSalt = currentDate.toEpochDay().toInt(),
             ),
             dateLabel = currentDate.format(headerDateFormatter).uppercase(Locale.getDefault()),
             routineHint = PersonalisationDefaults.buildRoutineHint(profile, currentTime),
@@ -177,10 +173,6 @@ class HomeViewModel(
         ),
     )
 
-    fun cycleGreeting() {
-        greetingSaltState.value = greetingSaltState.value + 1
-    }
-
     fun refreshLocalContext(context: Context) {
         val snapshot = PermissionStatusHelper.snapshot(context)
         permissionState.value = snapshot.locationGranted to snapshot.activityRecognitionGranted
@@ -227,7 +219,6 @@ class HomeViewModel(
                     taskRepository = taskRepository,
                     userProfileRepository = userProfileRepository,
                     shellRepository = shellRepository,
-                    initialGreetingSalt = Random.nextInt(10_000),
                 ) as T
             }
         }

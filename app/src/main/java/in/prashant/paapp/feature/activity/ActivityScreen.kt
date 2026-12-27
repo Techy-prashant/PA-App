@@ -52,7 +52,6 @@ import java.time.LocalDate
 fun ActivityScreen(
     uiState: ActivityUiState,
     onHistoryDateSelected: (LocalDate) -> Unit,
-    onQuickCreateClick: () -> Unit,
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 112.dp,
 ) {
@@ -112,7 +111,7 @@ fun ActivityScreen(
                             verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
                         ) {
                             PAAppBadgePill(
-                                text = "Tracking connects next phase",
+                                text = "Tracking inactive",
                                 containerColor = PAAppTheme.colors.cardSurface,
                                 contentColor = PAAppTheme.colors.onActivityContainer,
                             )
@@ -124,11 +123,6 @@ fun ActivityScreen(
                                 },
                                 style = MaterialTheme.typography.headlineSmall.tabularNumbers(),
                                 color = PAAppTheme.colors.onActivityContainer,
-                            )
-                            Text(
-                                text = "Units: ${uiState.measurementSystem.label} (${uiState.measurementSystem.distanceUnit}) · Route opt-in: ${if (uiState.routeTrackingEnabled) "On" else "Off"}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = PAAppTheme.colors.onActivityContainer.copy(alpha = 0.85f),
                             )
                             if (uiState.activityPreferences.isNotEmpty()) {
                                 FlowRow(
@@ -171,13 +165,11 @@ fun ActivityScreen(
                     MetricEditorialBand(
                         label = "Steps today",
                         value = uiState.stepsDisplay,
-                        caption = "No fabricated count when tracking is inactive",
                         modifier = Modifier.weight(1f),
                     )
                     MetricEditorialBand(
                         label = "Distance",
                         value = uiState.distanceDisplay,
-                        caption = "Step & GPS distances remain separate",
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -187,7 +179,6 @@ fun ActivityScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm)) {
                     PAAppSectionHeader(
                         title = "History by date",
-                        subtitle = "Daily movement sessions and route logs",
                     )
 
                     LazyRow(
@@ -212,9 +203,7 @@ fun ActivityScreen(
                         PAAppIllustratedEmptyState(
                             illustration = { ActivityTrailIllustration() },
                             title = "No recorded activity",
-                            message = "No walking, running, or route records exist for ${uiState.selectedHistoryDate} yet.",
-                            actionLabel = "Preview quick create",
-                            onActionClick = onQuickCreateClick,
+                            message = "Nothing logged for ${uiState.selectedHistoryDate}.",
                         )
                     }
                 }
@@ -227,7 +216,6 @@ fun ActivityScreen(
 private fun MetricEditorialBand(
     label: String,
     value: String,
-    caption: String,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -248,11 +236,6 @@ private fun MetricEditorialBand(
                 text = value,
                 style = MaterialTheme.typography.headlineMedium.tabularNumbers(),
                 color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

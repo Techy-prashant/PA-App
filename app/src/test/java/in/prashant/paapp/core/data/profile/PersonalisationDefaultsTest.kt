@@ -4,6 +4,7 @@ import `in`.prashant.paapp.core.data.model.UserProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 import java.time.LocalTime
 
 class PersonalisationDefaultsTest {
@@ -43,5 +44,20 @@ class PersonalisationDefaultsTest {
         assertTrue("Still up?" in lateNight)
         assertTrue("Don't wanna sleep?" in lateNight)
         assertTrue("Hustlin' tonight?" in lateNight)
+    }
+
+    @Test
+    fun dailyEpochSeed_rotatesGreetingsAcrossConsecutiveDays() {
+        val profile = UserProfile(preferredName = "Prashant")
+        val startDate = LocalDate.of(2026, 12, 28)
+        val distinctDays = (0L until 8L).map { offset ->
+            val date = startDate.plusDays(offset)
+            PersonalisationDefaults.buildPersonalGreeting(
+                profile = profile,
+                currentTime = LocalTime.of(1, 20),
+                sessionSalt = date.toEpochDay().toInt(),
+            )
+        }.toSet()
+        assertEquals(8, distinctDays.size)
     }
 }

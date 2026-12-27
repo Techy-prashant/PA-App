@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
@@ -124,6 +125,7 @@ class PAAppShellNavigationTest {
             .assertCountEquals(3)
 
         composeRule.onNode(navTab("Home")).assertIsSelected()
+        composeRule.onNode(isHeading()).assertHasNoClickAction()
         composeRule.onNodeWithText("No upcoming tasks").assertIsDisplayed()
 
         // Planner empty state + live local clock (no duplicate Add task button)
@@ -183,10 +185,12 @@ class PAAppShellNavigationTest {
 
         composeRule.onNodeWithText("Your planner is clear").assertIsDisplayed()
 
-        // Activity tab still works cleanly
+        // Activity tab works cleanly without overexplained subtitles
         composeRule.onNode(navTab("Activity")).performClick()
         composeRule.onNode(navTab("Activity")).assertIsSelected()
         composeRule.onNodeWithText("No recorded activity").performScrollTo().assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithText("No fabricated count", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("Daily movement sessions", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test

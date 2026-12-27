@@ -4,6 +4,7 @@ import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.TaskDao
 import `in`.prashant.paapp.core.data.local.TaskEntity
 import `in`.prashant.paapp.core.data.model.UserProfile
+import `in`.prashant.paapp.core.data.profile.PersonalisationDefaults
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.feature.home.HomeViewModel
 import `in`.prashant.paapp.feature.planner.PlannerFilter
@@ -73,17 +74,26 @@ class OfflineTaskRepositoryAndViewModelTest {
 
         // Missing profile info still yields a clean greeting and defaults
         val homeNoName = homeViewModel.uiState.first { !it.isLoading }
-        assertEquals("In the groove?", homeNoName.greeting)
+        val expectedBaseGreeting = PersonalisationDefaults.buildPersonalGreeting(
+            UserProfile(),
+            LocalTime.now(fixedClock),
+            today.toEpochDay().toInt(),
+        )
+        assertEquals(expectedBaseGreeting, homeNoName.greeting)
 
         // Updating profile personalises greeting & step goal
-        profileRepo.saveProfile(
-            UserProfile(
-                preferredName = "Prashant",
-                dailyStepGoal = 8_000,
-                onboardingCompleted = true,
-            ),
+        val namedProfile = UserProfile(
+            preferredName = "Prashant",
+            dailyStepGoal = 8_000,
+            onboardingCompleted = true,
         )
-        val homeWithName = homeViewModel.uiState.first { it.greeting == "In the groove, Prashant?" }
+        profileRepo.saveProfile(namedProfile)
+        val expectedNamedGreeting = PersonalisationDefaults.buildPersonalGreeting(
+            namedProfile,
+            LocalTime.now(fixedClock),
+            today.toEpochDay().toInt(),
+        )
+        val homeWithName = homeViewModel.uiState.first { it.greeting == expectedNamedGreeting }
         assertEquals(8_000, homeWithName.dailyStepGoal)
 
         val overdueId = repository.createTask(
