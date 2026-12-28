@@ -16,8 +16,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FocusAlarmEntity::class,
         ActivitySessionEntity::class,
         ActivityRoutePointEntity::class,
+        CalendarEventEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(RoomTypeConverters::class)
@@ -28,6 +29,7 @@ abstract class PAAppDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
     abstract fun focusAlarmDao(): FocusAlarmDao
     abstract fun activitySessionDao(): ActivitySessionDao
+    abstract fun calendarEventDao(): CalendarEventDao
 
     companion object {
         const val DATABASE_NAME = "pa_app.db"
@@ -177,12 +179,47 @@ abstract class PAAppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS calendar_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        title TEXT NOT NULL,
+                        description TEXT,
+                        start_date TEXT NOT NULL,
+                        start_time INTEGER NOT NULL,
+                        end_date TEXT NOT NULL,
+                        end_time INTEGER NOT NULL,
+                        optional_link TEXT,
+                        category TEXT NOT NULL DEFAULT 'PERSONAL',
+                        color_key TEXT NOT NULL DEFAULT 'PERIWINKLE',
+                        reminder_enabled INTEGER NOT NULL DEFAULT 0,
+                        reminder_minutes_before INTEGER NOT NULL DEFAULT 10,
+                        reminder_scheduling_mode TEXT NOT NULL DEFAULT 'FLEXIBLE_WORKMANAGER',
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_calendar_events_start_date_start_time ON calendar_events(start_date, start_time)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_calendar_events_end_date ON calendar_events(end_date)",
+                )
+                db.execSQL(
+                    "ALTER TABLE focus_alarms ADD COLUMN require_camera_dismiss INTEGER NOT NULL DEFAULT 1",
+                )
+            }
+        }
+
         fun create(context: Context): PAAppDatabase = Room.databaseBuilder(
             context.applicationContext,
             PAAppDatabase::class.java,
             DATABASE_NAME,
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .build()
     }
 }

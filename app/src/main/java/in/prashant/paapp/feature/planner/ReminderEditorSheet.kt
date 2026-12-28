@@ -27,8 +27,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,7 +40,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -65,6 +62,7 @@ import `in`.prashant.paapp.core.data.model.ReminderSchedulingMode
 import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.data.model.ResolvedSchedulePrecision
 import `in`.prashant.paapp.core.design.PAAppBadgePill
+import `in`.prashant.paapp.core.design.PAAppDatePickerDialog
 import `in`.prashant.paapp.core.design.PAAppPrimaryButton
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
@@ -434,35 +432,13 @@ fun ReminderEditorBottomSheet(
     }
 
     if (showDatePicker) {
-        val initialMillis = uiState.scheduledDate
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .toEpochMilli()
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            onDateSelected(
-                                Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate(),
-                            )
-                        }
-                        showDatePicker = false
-                    },
-                ) {
-                    Text("Confirm")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
-                }
-            },
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        PAAppDatePickerDialog(
+            title = "Reminder date",
+            initialDate = uiState.scheduledDate,
+            today = today,
+            onDateSelected = onDateSelected,
+            onDismiss = { showDatePicker = false },
+        )
     }
 
     if (showTimePicker) {

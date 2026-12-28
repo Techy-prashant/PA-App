@@ -11,12 +11,14 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import `in`.prashant.paapp.MainActivity
+import `in`.prashant.paapp.core.data.model.CalendarEvent
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.PendingIntentIds
 import `in`.prashant.paapp.core.data.model.Reminder
 import `in`.prashant.paapp.core.data.model.ReminderScheduleAction
 import `in`.prashant.paapp.core.data.model.ReminderScheduleCalculator
+import `in`.prashant.paapp.core.data.model.ReminderSchedulingMode
 import `in`.prashant.paapp.core.notifications.PAAppNotificationManager
 import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
 import java.time.Clock
@@ -98,6 +100,56 @@ class AndroidReminderAlarmScheduler(
         WorkManager.getInstance(appContext).cancelUniqueWork(reminderWorkName(reminderId))
         cancelReminderAlarmIntent(reminderId)
         PAAppNotificationManager.cancelReminderNotification(appContext, reminderId)
+    }
+
+    override fun scheduleCalendarEventReminder(event: CalendarEvent) {
+        if (event.id <= 0L) return
+        if (!event.reminderEnabled) {
+            cancelCalendarEventReminder(event.id)
+            return
+        }
+        val nowMs = clock.millis()
+        val triggerMs = event.reminderTriggerEpochMillis(clock.zone) ?: run {
+            cancelCalendarEventReminder(event.id)
+            return
+        }
+        if (triggerMs + ReminderScheduleCalculator.PAST_DUE_GRACE_MILLIS < nowMs) {
+            cancelCalendarEventReminder(event.id)
+            return
+        }
+        val effectiveTriggerMs = maxOf(triggerMs, nowMs + 250L)
+        val manager = alarmManager ?: return
+        val triggerPi = buildCalendarEventTriggerPendingIntent(event.id)
+        manager.cancel(triggerPi)
+        if (event.reminderSchedulingMode == ReminderSchedulingMode.EXACT_PREFERRED && canScheduleExactAlarms()) {
+            runCatching {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, effectiveTriggerMs, triggerPi)
+            }.onFailure {
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, effectiveTriggerMs, triggerPi)
+            }
+        } else {
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, effectiveTriggerMs, triggerPi)
+        }
+    }
+
+    override fun cancelCalendarEventReminder(eventId: Long) {
+        if (eventId <= 0L) return
+        alarmManager?.cancel(buildCalendarEventTriggerPendingIntent(eventId))
+        PAAppNotificationManager.cancelCalendarEventNotification(appContext, eventId)
+    }
+
+    private fun buildCalendarEventTriggerPendingIntent(eventId: Long): PendingIntent {
+        val intent = Intent(appContext, CalendarEventReminderReceiver::class.java).apply {
+            action = CalendarEventReminderReceiver.ACTION_TRIGGER
+            data = Uri.parse("paapp://calendar-event/$eventId")
+            putExtra(PAAppNotificationManager.EXTRA_CALENDAR_EVENT_ID, eventId)
+        }
+        return PendingIntent.getBroadcast(
+            appContext,
+            PendingIntentIds.calendarEventTriggerRequestCode(eventId),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     override fun scheduleFocusAlarm(alarm: FocusAlarm) {

@@ -1,6 +1,6 @@
 # RELEASE READINESS — PA-App
 
-> Honest pre-release gate status after final branding, audio, personalisation polish, and local emulator verification. PA-App builds cleanly in Debug, R8 Release APK, and Release AAB configurations, while physical device validation, Play Console metadata, legal owner fields, and release signing remain pending owner action.
+> Honest pre-release gate status after the Room v5 calendar event refinement, CameraX + ML Kit face-presence alarm dismissal, expanded loud alarm sound library, cached locality map, and verification runs.
 
 ---
 
@@ -11,10 +11,10 @@
 | **Application ID** | `in.prashant.paapp` | Verified in `app/build.gradle.kts` & `AndroidManifest.xml` |
 | **Version Code / Version Name** | `versionCode = 1`, `versionName = "0.1.0"` | Defined in `app/build.gradle.kts` |
 | **Min / Compile / Target SDK** | `minSdk = 26`, `compileSdk = 37`, `targetSdk = 37` | Verified cleanly across debug & release builds |
-| **Adaptive + Monochrome + Legacy Launcher Icons** | `mipmap-anydpi/ic_launcher*.xml` (`ic_launcher_background`, `ic_launcher_foreground`, `ic_launcher_monochrome`), `mipmap-mdpi`..`xxxhdpi` PNGs, plus monochrome notification small icon `ic_stat_paapp.xml` | Verified visually on Pixel Launcher & `xxxhdpi` asset inspection |
+| **Adaptive + Monochrome + Legacy Launcher Icons** | `mipmap-anydpi/ic_launcher*.xml`, `mipmap-mdpi`..`xxxhdpi` PNGs, plus `ic_stat_paapp.xml` | Verified visually on Pixel Launcher & Vivo V2141 |
 | **Android SplashScreen API** | `androidx.core:core-splashscreen:1.2.0` (`Theme.PAApp.Starting` light/night + `ic_splash_mark`) | Prevents blank cold-start frame while DataStore loads |
 | **Release Signing** | Unsigned (`app-release-unsigned.apk` / unsigned `.aab`) | **Owner action:** Configure local/CI upload keystore outside Git |
-| **Play Store Listing Assets Required** | Short description (`<= 80 chars`), Full description (`<= 4000 chars`), `512×512 px` Play icon, `1024×500 px` feature graphic, verified phone + 7"/10" tablet screenshots | Pending owner store asset creation & copy sign-off |
+| **Play Store Listing Assets Required** | Short/full description, `512×512` icon, `1024×500` graphic, verified phone + tablet screenshots | Pending owner store asset creation & copy sign-off |
 
 ---
 
@@ -22,12 +22,12 @@
 
 | Gate | Command | Verified Result | Notes |
 |---|---|---|---|
-| **JVM Unit Tests** | `./gradlew testDebugUnitTest --no-daemon` | **Passed** | `17` suites, `50` tests, `0` failures, `0` errors, `0` skipped (includes `FocusAlarmAudioPolicyTest` DND/mute/12-24h coverage) |
-| **Instrumentation Tests** | `./gradlew connectedDebugAndroidTest --no-daemon` | **Passed** (`Medium_Phone_API_37.0`) | `28` tests, `0` failures, `0` errors, `0` skipped (includes `MediaPlayer` built-in WAV preparation, Settings personalisation, backup round-trip, Room migrations v1→v4, activity tracking, adaptive layout, privacy centre) |
-| **Android Lint** | `./gradlew lintDebug --no-daemon` | **Passed** | `0` errors, `0` warnings (`abortOnError = true`, `lintVitalRelease` passed) |
-| **Debug Build & Install** | `./gradlew assembleDebug installDebug --no-daemon` | **Passed** | `app/build/outputs/apk/debug/app-debug.apk` |
-| **Release R8 APK** | `./gradlew assembleRelease --no-daemon` | **Passed** | `isMinifyEnabled = true`, `isShrinkResources = true`, `minifyReleaseWithR8` -> `app/build/outputs/apk/release/app-release-unsigned.apk` |
-| **Release App Bundle (AAB)** | `./gradlew bundleRelease --no-daemon` | **Passed** | `app/build/outputs/bundle/release/app-release.aab` |
+| **JVM Unit Tests** | `./gradlew testDebugUnitTest --no-daemon` | **Passed** | `20` suites, `60` tests, `0` failures, `0` errors (includes `CalendarOverlapLayoutEngineTest`, `FacePresenceAndSoundTest`, `LocalityCachePolicyTest`) |
+| **Instrumentation Tests** | `am instrument` on `Medium_Phone_API_37.0` + DB tests on `Vivo V2141` | **Passed** | `31/31` passed on `emulator-5554` (all suites green after updating 4 test assertions to match new UX); `11/11` `PAAppDatabaseTest` (including `MIGRATION_4_5`) passed on physical `Vivo V2141` |
+| **Android Lint** | `./gradlew lintDebug --no-daemon` | **Passed** | `0` errors, `0` warnings (`45` informational notes; `lintVitalRelease` passed) |
+| **Debug Build & Install** | `./gradlew assembleDebug --no-daemon` | **Passed** | `103 MB` universal APK (includes bundled offline ML Kit face detector across ABIs); installed on `Vivo V2141` and `emulator-5554` |
+| **Release R8 APK** | `./gradlew assembleRelease --no-daemon` | **Passed** | `81 MB` universal APK (`isMinifyEnabled = true`, `isShrinkResources = true`) |
+| **Release App Bundle (AAB)** | `./gradlew bundleRelease --no-daemon` | **Passed** | `40 MB` AAB (recommended distribution format so Play serves single-ABI splits) |
 
 ---
 

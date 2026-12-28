@@ -3,18 +3,23 @@ package `in`.prashant.paapp.feature.activity
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
@@ -32,20 +37,29 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import `in`.prashant.paapp.core.data.model.ActivityMetricsCalculator
 import `in`.prashant.paapp.core.data.model.ActivityRoutePoint
 import `in`.prashant.paapp.core.data.model.ActivitySessionWithRoute
@@ -53,9 +67,25 @@ import `in`.prashant.paapp.core.data.model.ActivityType
 import `in`.prashant.paapp.core.data.model.TravelMapProjector
 import `in`.prashant.paapp.core.data.model.TravelSegment
 import `in`.prashant.paapp.core.design.LocalUse24HourFormat
+import `in`.prashant.paapp.core.design.MapTileSourceConfig
 import `in`.prashant.paapp.core.design.PAAppBadgePill
+import `in`.prashant.paapp.core.design.PAAppMapStyle
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.tabularNumbers
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.sources.GeoJsonSource
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -150,12 +180,54 @@ fun ActivitySessionDetailSheet(
             }
 
             if (detail.routePoints.size >= 2) {
-                SessionRoutePreviewCard(
-                    activityType = session.activityType,
-                    distanceKm = session.distanceKm,
-                    points = detail.routePoints,
-                    lineColor = accent,
-                )
+                var showStreetMap by remember(session.id) { mutableStateOf(false) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (!showStreetMap) PAAppTheme.colors.highlight else PAAppTheme.colors.subtleSurface,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { showStreetMap = false },
+                    ) {
+                        Text(
+                            text = "Trail",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (!showStreetMap) PAAppTheme.colors.onHighlight else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (showStreetMap) PAAppTheme.colors.highlight else PAAppTheme.colors.subtleSurface,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { showStreetMap = true },
+                    ) {
+                        Text(
+                            text = "Street map",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (showStreetMap) PAAppTheme.colors.onHighlight else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+
+                if (showStreetMap) {
+                    DetailInteractiveRouteMap(
+                        points = detail.routePoints,
+                        lineColor = accent,
+                    )
+                } else {
+                    SessionRoutePreviewCard(
+                        activityType = session.activityType,
+                        distanceKm = session.distanceKm,
+                        points = detail.routePoints,
+                        lineColor = accent,
+                    )
+                }
             }
 
             val pace = ActivityMetricsCalculator.paceMinutesPerKm(
@@ -302,6 +374,98 @@ fun SessionRoutePreviewCard(
             drawCircle(color = startInk, radius = 5.5f, center = screenPts.first())
             drawCircle(color = surfaceColor, radius = 10f, center = screenPts.last())
             drawCircle(color = highlightColor, radius = 6.5f, center = screenPts.last())
+        }
+    }
+}
+
+@Composable
+private fun DetailInteractiveRouteMap(
+    points: List<ActivityRoutePoint>,
+    lineColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val dark = isSystemInDarkTheme()
+    val tileConfig = remember { MapTileSourceConfig() }
+    val groundColor = if (dark) Color(0xFF122826) else Color(0xFFF8F5EC)
+    val hexColor = remember(lineColor) {
+        String.format("#%06X", 0xFFFFFF and lineColor.toArgb())
+    }
+    val geoJson = remember(points) {
+        val coords = points.joinToString(",") { "[${it.longitude},${it.latitude}]" }
+        """{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[$coords]}}"""
+    }
+
+    remember(context) { MapLibre.getInstance(context.applicationContext) }
+    val mapView = remember(context) {
+        val options = MapLibreMapOptions.createFromAttributes(context)
+            .textureMode(true)
+            .compassEnabled(false)
+            .logoEnabled(false)
+            .attributionEnabled(false)
+            .rotateGesturesEnabled(false)
+            .tiltGesturesEnabled(false)
+            .foregroundLoadColor(groundColor.toArgb())
+        MapView(context, options)
+    }
+
+    DisposableEffect(mapView, dark, geoJson, hexColor) {
+        mapView.onCreate(null)
+        mapView.onStart()
+        mapView.onResume()
+        mapView.getMapAsync { map ->
+            val styleJson = PAAppMapStyle.buildStyleJson(dark = dark, sourceConfig = tileConfig)
+            map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
+                val srcId = "detail_route_src"
+                style.addSource(GeoJsonSource(srcId, geoJson))
+                style.addLayer(
+                    LineLayer("detail_route_line", srcId).withProperties(
+                        lineColor(hexColor),
+                        lineWidth(4.5f),
+                        lineCap(Property.LINE_CAP_ROUND),
+                        lineJoin(Property.LINE_JOIN_ROUND),
+                    ),
+                )
+            }
+            val bounds = LatLngBounds.Builder().apply {
+                points.forEach { include(LatLng(it.latitude, it.longitude)) }
+            }.build()
+            runCatching { map.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 48)) }
+        }
+        onDispose {
+            mapView.onPause()
+            mapView.onStop()
+            mapView.onDestroy()
+        }
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(210.dp),
+        shape = MaterialTheme.shapes.large,
+        color = groundColor,
+        border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
+            Surface(
+                shape = CircleShape,
+                color = PAAppTheme.colors.cardSurface.copy(alpha = 0.78f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .clip(CircleShape)
+                    .clickable { runCatching { uriHandler.openUri(tileConfig.attributionUrl) } },
+            ) {
+                Text(
+                    text = "© OSM",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
         }
     }
 }

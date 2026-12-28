@@ -73,6 +73,8 @@ import `in`.prashant.paapp.feature.activity.ActivityScreen
 import `in`.prashant.paapp.feature.activity.ActivityViewModel
 import `in`.prashant.paapp.feature.home.HomeScreen
 import `in`.prashant.paapp.feature.home.HomeViewModel
+import `in`.prashant.paapp.feature.planner.CalendarEventEditorBottomSheet
+import `in`.prashant.paapp.feature.planner.CalendarEventEditorViewModel
 import `in`.prashant.paapp.feature.planner.FocusAlarmEditorBottomSheet
 import `in`.prashant.paapp.feature.planner.FocusAlarmEditorViewModel
 import `in`.prashant.paapp.feature.planner.PlannerScreen
@@ -110,6 +112,7 @@ fun PAAppShell(
     var showTaskEditor by rememberSaveable { mutableStateOf(false) }
     var showReminderEditor by rememberSaveable { mutableStateOf(false) }
     var showFocusAlarmEditor by rememberSaveable { mutableStateOf(false) }
+    var showCalendarEventEditor by rememberSaveable { mutableStateOf(false) }
     var selectedOccurrenceItem by remember { mutableStateOf<ScheduledTaskItem?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -132,6 +135,13 @@ fun PAAppShell(
             shellRepository = appContainer.foundationShellRepository,
             reminderRepository = appContainer.reminderRepository,
             focusAlarmRepository = appContainer.focusAlarmRepository,
+            scheduler = appContainer.reminderAlarmScheduler,
+            calendarEventRepository = appContainer.calendarEventRepository,
+        ),
+    )
+    val calendarEventEditorViewModel: CalendarEventEditorViewModel = viewModel(
+        factory = CalendarEventEditorViewModel.provideFactory(
+            calendarEventRepository = appContainer.calendarEventRepository,
             scheduler = appContainer.reminderAlarmScheduler,
         ),
     )
@@ -317,6 +327,14 @@ fun PAAppShell(
                     onToggleAlarmEnabled = plannerViewModel::toggleAlarmEnabled,
                     onSnoozeAlarm = plannerViewModel::snoozeAlarm,
                     onDismissAlarm = plannerViewModel::dismissAlarm,
+                    onViewModeSelected = plannerViewModel::setViewMode,
+                    onSelectCalendarDate = plannerViewModel::selectCalendarDate,
+                    onShiftCalendarDay = plannerViewModel::shiftCalendarDay,
+                    onShiftCalendarMonth = plannerViewModel::shiftCalendarMonth,
+                    onEventClick = { event ->
+                        calendarEventEditorViewModel.startEdit(event)
+                        showCalendarEventEditor = true
+                    },
                 )
             }
             composable(TopLevelDestination.ACTIVITY.route) {
@@ -374,7 +392,8 @@ fun PAAppShell(
                             showFocusAlarmEditor = true
                         }
                         QuickCreateOption.ACTIVITY -> {
-                            navController.navigateToTopLevel(TopLevelDestination.ACTIVITY)
+                            calendarEventEditorViewModel.startCreate()
+                            showCalendarEventEditor = true
                         }
                     }
                 },
@@ -465,6 +484,7 @@ fun PAAppShell(
             onToggleWeekday = focusAlarmEditorViewModel::onToggleWeekday,
             onSnoozeDurationSelected = focusAlarmEditorViewModel::onSnoozeDurationSelected,
             onEnabledChanged = focusAlarmEditorViewModel::onEnabledChanged,
+            onRequireCameraDismissChanged = focusAlarmEditorViewModel::onRequireCameraDismissChanged,
             onRequestNotificationPermission = {
                 val perm = PermissionStatusHelper.notificationsPermissionNameOrNull()
                 if (perm != null) {
@@ -482,6 +502,30 @@ fun PAAppShell(
             onDismissDeleteConfirmation = focusAlarmEditorViewModel::dismissDeleteConfirmation,
             onConfirmDelete = focusAlarmEditorViewModel::confirmDeleteAlarm,
             onDismiss = { showFocusAlarmEditor = false },
+        )
+    }
+
+    if (showCalendarEventEditor) {
+        val eventEditorState by calendarEventEditorViewModel.uiState.collectAsStateWithLifecycle()
+        CalendarEventEditorBottomSheet(
+            uiState = eventEditorState,
+            onTitleChanged = calendarEventEditorViewModel::onTitleChanged,
+            onDescriptionChanged = calendarEventEditorViewModel::onDescriptionChanged,
+            onStartDateSelected = calendarEventEditorViewModel::onStartDateSelected,
+            onStartTimeSelected = calendarEventEditorViewModel::onStartTimeSelected,
+            onEndDateSelected = calendarEventEditorViewModel::onEndDateSelected,
+            onEndTimeSelected = calendarEventEditorViewModel::onEndTimeSelected,
+            onOptionalLinkChanged = calendarEventEditorViewModel::onOptionalLinkChanged,
+            onCategorySelected = calendarEventEditorViewModel::onCategorySelected,
+            onColorSelected = calendarEventEditorViewModel::onColorSelected,
+            onReminderEnabledChanged = calendarEventEditorViewModel::onReminderEnabledChanged,
+            onReminderMinutesSelected = calendarEventEditorViewModel::onReminderMinutesSelected,
+            onReminderSchedulingModeSelected = calendarEventEditorViewModel::onReminderSchedulingModeSelected,
+            onSaveClick = calendarEventEditorViewModel::saveEvent,
+            onRequestDelete = calendarEventEditorViewModel::requestDeleteConfirmation,
+            onDismissDeleteConfirmation = calendarEventEditorViewModel::dismissDeleteConfirmation,
+            onConfirmDelete = calendarEventEditorViewModel::confirmDeleteEvent,
+            onDismiss = { showCalendarEventEditor = false },
         )
     }
     }
@@ -518,7 +562,7 @@ private fun QuickCreateSheetContent(
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "Create a task, reminder, or focus alarm, or preview upcoming activity sessions.",
+            text = "Create a task, reminder, focus alarm, or calendar event.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

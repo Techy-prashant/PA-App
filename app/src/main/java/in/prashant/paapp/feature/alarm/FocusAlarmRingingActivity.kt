@@ -1,11 +1,15 @@
 package `in`.prashant.paapp.feature.alarm
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material3.Button
@@ -34,15 +39,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.prashant.paapp.PAApp
 import `in`.prashant.paapp.core.data.model.FocusAlarm
@@ -60,8 +70,9 @@ import `in`.prashant.paapp.core.scheduling.FocusAlarmRingingService
 import kotlinx.coroutines.launch
 
 /**
- * Lock-screen-friendly Focus Alarm ringing screen launched when an alarm rings or is tapped.
- * Provides accessible, high-contrast Snooze and Dismiss controls inside PA-App's visual language.
+ * Lock-screen-friendly Focus Alarm ringing screen.
+ * Supports optional on-device CameraX + ML Kit face-presence dismissal with immediate
+ * camera release and guaranteed safe fallback so users are never locked out.
  */
 class FocusAlarmRingingActivity : ComponentActivity() {
 
@@ -134,6 +145,28 @@ fun FocusAlarmRingingScreen(
     modifier: Modifier = Modifier,
     is24Hour: Boolean = false,
 ) {
+    val context = LocalContext.current
+    val requiresCamera = alarm?.requireCameraDismiss ?: false
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var cameraUnavailableReason by remember { mutableStateOf<String?>(null) }
+    var useFallbackDismiss by remember { mutableStateOf(false) }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasCameraPermission = granted
+        if (!granted) {
+            cameraUnavailableReason = "Camera permission denied — fallback dismissal enabled."
+        }
+    }
+
+    val showCameraFlow = requiresCamera && !useFallbackDismiss && cameraUnavailableReason == null
+
     WarmEditorialBackdrop(modifier = modifier) {
         Box(
             modifier = Modifier
@@ -149,10 +182,10 @@ fun FocusAlarmRingingScreen(
                     .widthIn(max = 520.dp)
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
             ) {
                 Surface(
-                    modifier = Modifier.size(88.dp),
+                    modifier = Modifier.size(if (showCameraFlow) 64.dp else 88.dp),
                     shape = CircleShape,
                     color = PAAppTheme.colors.alarmContainer,
                     border = BorderStroke(1.5.dp, PAAppTheme.colors.alarmAccent.copy(alpha = 0.4f)),
@@ -162,14 +195,14 @@ fun FocusAlarmRingingScreen(
                             imageVector = Icons.Rounded.Alarm,
                             contentDescription = null,
                             tint = PAAppTheme.colors.onAlarmContainer,
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(if (showCameraFlow) 30.dp else 40.dp),
                         )
                     }
                 }
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xxs),
                 ) {
                     Text(
                         text = "FOCUS ALARM",
@@ -189,12 +222,12 @@ fun FocusAlarmRingingScreen(
                     )
                     Text(
                         text = alarm?.label ?: "Focus session",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center,
                     )
                     if (alarm?.isRepeating == true) {
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         PAAppBadgePill(
                             text = RecurrenceEngine.formatWeekdaysSummary(alarm.repeatWeekdays),
                             containerColor = PAAppTheme.colors.alarmContainer,
@@ -203,7 +236,58 @@ fun FocusAlarmRingingScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(PAAppTheme.spacing.md))
+                if (showCameraFlow) {
+                    if (hasCameraPermission) {
+                        FacePresenceCameraPanel(
+                            onFaceVerifiedForDismiss = onDismiss,
+                            onCameraUnavailable = { reason -> cameraUnavailableReason = reason },
+                        )
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = PAAppTheme.colors.cardSurface,
+                            border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(PAAppTheme.spacing.lg),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CameraAlt,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                                Text(
+                                    text = "Camera dismissal check",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = "Allow the front camera to check for face presence on-device. No photos or face data are ever saved or sent anywhere.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Button(
+                                    onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                                    shape = CircleShape,
+                                ) {
+                                    Text("Allow camera check")
+                                }
+                            }
+                        }
+                    }
+                } else if (cameraUnavailableReason != null) {
+                    PAAppBadgePill(
+                        text = cameraUnavailableReason!!,
+                        containerColor = PAAppTheme.colors.subtleSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -214,7 +298,7 @@ fun FocusAlarmRingingScreen(
                         onClick = onSnooze,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp),
+                            .height(52.dp),
                         shape = MaterialTheme.shapes.large,
                         border = BorderStroke(1.5.dp, PAAppTheme.colors.borderSubtle),
                     ) {
@@ -230,25 +314,39 @@ fun FocusAlarmRingingScreen(
                         }
                     }
 
-                    Button(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp),
-                        shape = MaterialTheme.shapes.large,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PAAppTheme.colors.alarmAccent,
-                            contentColor = PAAppTheme.colors.onAlarmAccent,
-                        ),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    if (!showCameraFlow) {
+                        Button(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp),
+                            shape = MaterialTheme.shapes.large,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PAAppTheme.colors.alarmAccent,
+                                contentColor = PAAppTheme.colors.onAlarmAccent,
+                            ),
                         ) {
-                            Icon(imageVector = Icons.Rounded.Check, contentDescription = null)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(imageVector = Icons.Rounded.Check, contentDescription = null)
+                                Text(
+                                    text = "Dismiss alarm",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    } else {
+                        // Safe non-camera fallback so the user is never locked out of silencing an alarm
+                        TextButton(
+                            onClick = { useFallbackDismiss = true },
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) {
                             Text(
-                                text = "Dismiss alarm",
-                                style = MaterialTheme.typography.labelLarge,
+                                text = "Camera not working? Dismiss without camera",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

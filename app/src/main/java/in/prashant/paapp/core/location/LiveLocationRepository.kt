@@ -90,6 +90,7 @@ class FusedLiveLocationRepository(
 
     private val appContext = context.applicationContext
     private val fusedClient: FusedLocationProviderClient by lazy { clientFactory(appContext) }
+    private val localityResolver by lazy { AndroidLocalityResolver(appContext) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _locationState = MutableStateFlow(LiveLocationState())
@@ -482,6 +483,17 @@ class FusedLiveLocationRepository(
                 targetZoom = zoom,
                 errorMessage = null,
             )
+        }
+
+        // Resolve concise locality label off the main thread only when distance/age cache misses
+        scope.launch {
+            val resolvedName = localityResolver.resolveIfNeeded(
+                point = accepted.point,
+                nowMillis = clock.millis(),
+            )
+            if (!resolvedName.isNullOrBlank() && resolvedName != _locationState.value.localityLabel) {
+                _locationState.update { it.copy(localityLabel = resolvedName) }
+            }
         }
     }
 

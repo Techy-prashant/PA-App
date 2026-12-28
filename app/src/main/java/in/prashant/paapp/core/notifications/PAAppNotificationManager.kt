@@ -18,6 +18,7 @@ import `in`.prashant.paapp.core.activity.ActivityTrackingService
 import `in`.prashant.paapp.core.data.model.ActivityMetricsCalculator
 import `in`.prashant.paapp.core.data.model.ActivitySession
 import `in`.prashant.paapp.core.data.model.ActivitySessionStatus
+import `in`.prashant.paapp.core.data.model.CalendarEvent
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.PendingIntentIds
@@ -26,6 +27,7 @@ import `in`.prashant.paapp.core.data.model.Reminder
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
 import `in`.prashant.paapp.core.permissions.RingtonePickerHelper
+import `in`.prashant.paapp.core.scheduling.CalendarEventReminderReceiver
 import `in`.prashant.paapp.core.scheduling.FocusAlarmReceiver
 import `in`.prashant.paapp.core.scheduling.ReminderReceiver
 import `in`.prashant.paapp.feature.alarm.FocusAlarmRingingActivity
@@ -40,6 +42,7 @@ object PAAppNotificationManager {
     const val EXTRA_OPEN_DESTINATION = "paapp_open_destination"
     const val EXTRA_REMINDER_ID = "paapp_reminder_id"
     const val EXTRA_ALARM_ID = "paapp_alarm_id"
+    const val EXTRA_CALENDAR_EVENT_ID = "paapp_calendar_event_id"
     const val DESTINATION_PLANNER = "planner"
     const val DESTINATION_ACTIVITY = "activity"
 
@@ -273,6 +276,94 @@ object PAAppNotificationManager {
 
     fun cancelAlarmNotification(context: Context, alarmId: Long) {
         NotificationManagerCompat.from(context).cancel(PendingIntentIds.alarmNotificationId(alarmId))
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showCalendarEventReminderNotification(
+        context: Context,
+        event: CalendarEvent,
+        userProfile: UserProfile,
+    ) {
+        if (!PermissionStatusHelper.hasNotificationsPermission(context)) return
+        if (!userProfile.notificationsEnabled || !userProfile.plannerNotificationsEnabled) return
+        ensureChannels(context)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_DESTINATION, DESTINATION_PLANNER)
+            putExtra(EXTRA_CALENDAR_EVENT_ID, event.id)
+        }
+        val contentPi = PendingIntent.getActivity(
+            context,
+            PendingIntentIds.calendarEventTriggerRequestCode(event.id),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val dismissIntent = Intent(context, CalendarEventReminderReceiver::class.java).apply {
+            action = CalendarEventReminderReceiver.ACTION_DISMISS
+            data = Uri.parse("paapp://calendar-event/${event.id}/dismiss")
+            putExtra(EXTRA_CALENDAR_EVENT_ID, event.id)
+        }
+        val dismissPi = PendingIntent.getBroadcast(
+            context,
+            PendingIntentIds.calendarEventTriggerRequestCode(event.id) xor 0x01,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val is24Hour = userProfile.timeFormatPreference.resolveIs24Hour(DateFormat.is24HourFormat(context))
+        val startText = FocusAlarmScheduleCalculator.formatAlarmTime(
+            event.startTime.hour,
+            event.startTime.minute,
+            is24Hour = is24Hour,
+        )
+        val endText = FocusAlarmScheduleCalculator.formatAlarmTime(
+            event.endTime.hour,
+            event.endTime.minute,
+            is24Hour = is24Hour,
+        )
+        val contentText = buildString {
+            append("${event.category.label} · $startText–$endText")
+            if (!event.description.isNullOrBlank()) {
+                append(" · ${event.description}")
+            }
+        }
+
+        val isSilent = userProfile.plannerNotificationType == PlannerNotificationType.QUIET_BADGE ||
+            userProfile.plannerNotificationSoundUri == RingtonePickerHelper.SILENT_SENTINEL
+
+        val builder = NotificationCompat.Builder(context, REMINDERS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_paapp)
+            .setContentTitle(event.title)
+            .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setSilent(isSilent)
+            .setContentIntent(contentPi)
+            .addAction(0, "Dismiss", dismissPi)
+
+        if (!isSilent && !userProfile.plannerNotificationSoundUri.isNullOrBlank()) {
+            RingtonePickerHelper.resolvePlaybackUri(
+                context = context,
+                uriString = userProfile.plannerNotificationSoundUri,
+                fallbackType = RingtoneManager.TYPE_NOTIFICATION,
+            )?.let { uri ->
+                builder.setSound(uri)
+            }
+        }
+
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(PendingIntentIds.calendarEventNotificationId(event.id), builder.build())
+        }
+    }
+
+    fun cancelCalendarEventNotification(context: Context, eventId: Long) {
+        NotificationManagerCompat.from(context).cancel(PendingIntentIds.calendarEventNotificationId(eventId))
     }
 
     fun buildActivityTrackingNotification(

@@ -15,6 +15,7 @@ data class BuiltInSoundTone(
     val id: String,
     val title: String,
     val rawResId: Int,
+    val isLoudAlarm: Boolean = false,
 ) {
     val uriString: String get() = "${RingtonePickerHelper.BUILT_IN_SCHEME}$id"
 }
@@ -29,6 +30,36 @@ object RingtonePickerHelper {
     const val BUILT_IN_SCHEME = "pa_raw://"
 
     val builtInTones: List<BuiltInSoundTone> = listOf(
+        BuiltInSoundTone(
+            id = "pa_alarm_classic_loud",
+            title = "Classic Bell (Loud)",
+            rawResId = R.raw.pa_alarm_classic_loud,
+            isLoudAlarm = true,
+        ),
+        BuiltInSoundTone(
+            id = "pa_alarm_phonk_pulse",
+            title = "Phonk Pulse (Loud)",
+            rawResId = R.raw.pa_alarm_phonk_pulse,
+            isLoudAlarm = true,
+        ),
+        BuiltInSoundTone(
+            id = "pa_alarm_dhol_beat",
+            title = "Dhol Beat (Loud)",
+            rawResId = R.raw.pa_alarm_dhol_beat,
+            isLoudAlarm = true,
+        ),
+        BuiltInSoundTone(
+            id = "pa_alarm_urgent_beep",
+            title = "Urgent Beep (Loud)",
+            rawResId = R.raw.pa_alarm_urgent_beep,
+            isLoudAlarm = true,
+        ),
+        BuiltInSoundTone(
+            id = "pa_alarm_raga_wake",
+            title = "Morning Raga (Loud)",
+            rawResId = R.raw.pa_alarm_raga_wake,
+            isLoudAlarm = true,
+        ),
         BuiltInSoundTone(
             id = "pa_chime_calm",
             title = "Calm Chime (Built-in)",

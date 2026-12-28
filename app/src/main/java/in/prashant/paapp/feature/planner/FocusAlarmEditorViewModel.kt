@@ -27,6 +27,7 @@ data class FocusAlarmEditorUiState(
     val repeatWeekdays: Set<DayOfWeek> = emptySet(),
     val isEnabled: Boolean = true,
     val snoozeDurationMinutes: Int = FocusAlarm.DEFAULT_SNOOZE_MINUTES,
+    val requireCameraDismiss: Boolean = true,
     val notificationsGranted: Boolean = true,
     val exactAlarmsAllowed: Boolean = false,
     val rationaleDismissed: Boolean = false,
@@ -50,6 +51,7 @@ data class FocusAlarmEditorUiState(
             repeatWeekdays = repeatWeekdays,
             isEnabled = isEnabled,
             snoozeDurationMinutes = snoozeDurationMinutes,
+            requireCameraDismiss = requireCameraDismiss,
             createdAt = 0L,
             updatedAt = 0L,
         )
@@ -93,6 +95,7 @@ class FocusAlarmEditorViewModel(
                 repeatWeekdays = emptySet(),
                 isEnabled = true,
                 snoozeDurationMinutes = FocusAlarm.DEFAULT_SNOOZE_MINUTES,
+                requireCameraDismiss = true,
                 notificationsGranted = notificationsGranted,
                 exactAlarmsAllowed = scheduler.canScheduleExactAlarms(),
                 isSaving = false,
@@ -117,6 +120,7 @@ class FocusAlarmEditorViewModel(
                 repeatWeekdays = alarm.repeatWeekdays,
                 isEnabled = alarm.isEnabled,
                 snoozeDurationMinutes = alarm.snoozeDurationMinutes,
+                requireCameraDismiss = alarm.requireCameraDismiss,
                 notificationsGranted = notificationsGranted,
                 exactAlarmsAllowed = scheduler.canScheduleExactAlarms(),
                 isSaving = false,
@@ -176,6 +180,10 @@ class FocusAlarmEditorViewModel(
         _uiState.update { it.copy(isEnabled = enabled) }
     }
 
+    fun onRequireCameraDismissChanged(required: Boolean) {
+        _uiState.update { it.copy(requireCameraDismiss = required) }
+    }
+
     fun requestDeleteConfirmation() {
         _uiState.update { it.copy(showDeleteConfirmation = true) }
     }
@@ -201,6 +209,7 @@ class FocusAlarmEditorViewModel(
                         repeatWeekdays = current.repeatWeekdays,
                         isEnabled = current.isEnabled,
                         snoozeDurationMinutes = current.snoozeDurationMinutes,
+                        requireCameraDismiss = current.requireCameraDismiss,
                     )
                 } else {
                     focusAlarmRepository.updateAlarm(
@@ -212,6 +221,7 @@ class FocusAlarmEditorViewModel(
                             repeatWeekdays = current.repeatWeekdays,
                             isEnabled = current.isEnabled,
                             snoozeDurationMinutes = current.snoozeDurationMinutes,
+                            requireCameraDismiss = current.requireCameraDismiss,
                             createdAt = originalCreatedAt ?: clock.millis(),
                             updatedAt = clock.millis(),
                         ),

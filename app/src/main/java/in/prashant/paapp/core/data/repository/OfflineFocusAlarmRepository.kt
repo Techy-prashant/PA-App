@@ -36,6 +36,7 @@ class OfflineFocusAlarmRepository(
         repeatWeekdays: Set<DayOfWeek>,
         isEnabled: Boolean,
         snoozeDurationMinutes: Int,
+        requireCameraDismiss: Boolean,
     ): Long {
         val cleanLabel = label.trim().ifEmpty { "Focus alarm" }
         val now = clock.millis()
@@ -49,6 +50,7 @@ class OfflineFocusAlarmRepository(
                 snoozeDurationMinutes = snoozeDurationMinutes.coerceIn(1, 60),
                 snoozedUntilEpochMillis = null,
                 ringingStartedAtMillis = null,
+                requireCameraDismiss = requireCameraDismiss,
                 createdAt = now,
                 updatedAt = now,
             ),

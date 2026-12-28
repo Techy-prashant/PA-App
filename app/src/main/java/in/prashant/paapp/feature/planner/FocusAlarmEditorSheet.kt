@@ -76,6 +76,7 @@ fun FocusAlarmEditorBottomSheet(
     onToggleWeekday: (DayOfWeek) -> Unit,
     onSnoozeDurationSelected: (Int) -> Unit,
     onEnabledChanged: (Boolean) -> Unit,
+    onRequireCameraDismissChanged: (Boolean) -> Unit = {},
     onRequestNotificationPermission: () -> Unit,
     onDismissNotificationRationale: () -> Unit,
     onRequestExactAlarmAccess: () -> Unit,
@@ -361,6 +362,44 @@ fun FocusAlarmEditorBottomSheet(
                             Text("Allow exact alarms")
                         }
                     }
+                }
+            }
+
+            // Camera face-presence dismissal toggle (privacy-first, with guaranteed fallback)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = PAAppTheme.colors.subtleSurface,
+                border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PAAppTheme.spacing.md, vertical = PAAppTheme.spacing.sm),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = PAAppTheme.spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Camera face check to dismiss",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "On-device face presence only. No photos saved, no recognition, fallback available.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.requireCameraDismiss,
+                        onCheckedChange = onRequireCameraDismissChanged,
+                    )
                 }
             }
 

@@ -30,8 +30,6 @@ import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,7 +41,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -66,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
 import `in`.prashant.paapp.core.data.model.RepeatType
 import `in`.prashant.paapp.core.design.LocalUse24HourFormat
+import `in`.prashant.paapp.core.design.PAAppDatePickerDialog
 import `in`.prashant.paapp.core.design.PAAppPrimaryButton
 import `in`.prashant.paapp.core.design.PAAppSecondaryButton
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -456,70 +454,24 @@ fun TaskEditorBottomSheet(
     }
 
     if (showDatePicker) {
-        val initialMillis = uiState.scheduledDate
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .toEpochMilli()
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        datePickerState.selectedDateMillis?.let { millis ->
-                            val picked = Instant.ofEpochMilli(millis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate()
-                            onDateSelected(picked)
-                        }
-                        showDatePicker = false
-                    },
-                ) {
-                    Text("Confirm")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
-                }
-            },
-        ) {
-            DatePicker(state = datePickerState)
-        }
+        PAAppDatePickerDialog(
+            title = if (uiState.repeatType == RepeatType.WEEKLY) "Start date" else "Due date",
+            initialDate = uiState.scheduledDate,
+            today = today,
+            onDateSelected = onDateSelected,
+            onDismiss = { showDatePicker = false },
+        )
     }
 
     if (showEndDatePicker) {
-        val baseEnd = uiState.recurrenceEndDate ?: uiState.scheduledDate.plusMonths(1)
-        val initialMillis = baseEnd
-            .atStartOfDay(ZoneOffset.UTC)
-            .toInstant()
-            .toEpochMilli()
-        val endDatePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { showEndDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        endDatePickerState.selectedDateMillis?.let { millis ->
-                            val picked = Instant.ofEpochMilli(millis)
-                                .atZone(ZoneOffset.UTC)
-                                .toLocalDate()
-                            onRecurrenceEndDateSelected(picked)
-                        }
-                        showEndDatePicker = false
-                    },
-                ) {
-                    Text("Confirm")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEndDatePicker = false }) {
-                    Text("Cancel")
-                }
-            },
-        ) {
-            DatePicker(state = endDatePickerState)
-        }
+        PAAppDatePickerDialog(
+            title = "End date",
+            initialDate = uiState.recurrenceEndDate ?: uiState.scheduledDate.plusMonths(1),
+            today = today,
+            minDate = uiState.scheduledDate,
+            onDateSelected = { onRecurrenceEndDateSelected(it) },
+            onDismiss = { showEndDatePicker = false },
+        )
     }
 
     if (showTimePicker) {

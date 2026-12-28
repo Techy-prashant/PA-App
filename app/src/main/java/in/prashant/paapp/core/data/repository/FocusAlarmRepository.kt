@@ -15,6 +15,7 @@ interface FocusAlarmRepository {
         repeatWeekdays: Set<DayOfWeek> = emptySet(),
         isEnabled: Boolean = true,
         snoozeDurationMinutes: Int = FocusAlarm.DEFAULT_SNOOZE_MINUTES,
+        requireCameraDismiss: Boolean = true,
     ): Long
 
     suspend fun updateAlarm(alarm: FocusAlarm)

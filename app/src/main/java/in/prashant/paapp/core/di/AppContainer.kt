@@ -14,8 +14,10 @@ import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.profile.userProfileDataStore
 import `in`.prashant.paapp.core.data.repository.ActivityRepository
+import `in`.prashant.paapp.core.data.repository.CalendarEventRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.OfflineActivityRepository
+import `in`.prashant.paapp.core.data.repository.OfflineCalendarEventRepository
 import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
@@ -30,6 +32,7 @@ import `in`.prashant.paapp.core.scheduling.ReminderAlarmScheduler
 interface AppContainer {
     val taskRepository: TaskRepository
     val reminderRepository: ReminderRepository
+    val calendarEventRepository: CalendarEventRepository
     val focusAlarmRepository: FocusAlarmRepository
     val activityRepository: ActivityRepository
     val stepSensorMonitor: StepSensorMonitor
@@ -59,6 +62,13 @@ class DefaultAppContainer(
     override val reminderRepository: ReminderRepository by lazy {
         OfflineReminderRepository(
             reminderDao = database.reminderDao(),
+            scheduler = reminderAlarmScheduler,
+        )
+    }
+
+    override val calendarEventRepository: CalendarEventRepository by lazy {
+        OfflineCalendarEventRepository(
+            calendarEventDao = database.calendarEventDao(),
             scheduler = reminderAlarmScheduler,
         )
     }
@@ -128,6 +138,7 @@ class DefaultAppContainer(
             userPreferencesRepository = userPreferencesRepository,
             liveLocationRepository = liveLocationRepository,
             sessionController = activitySessionTracker,
+            calendarEventRepository = calendarEventRepository,
         )
     }
 }

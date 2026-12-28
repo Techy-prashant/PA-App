@@ -61,6 +61,7 @@ data class FocusAlarm(
     val snoozeDurationMinutes: Int = DEFAULT_SNOOZE_MINUTES,
     val snoozedUntilEpochMillis: Long? = null,
     val ringingStartedAtMillis: Long? = null,
+    val requireCameraDismiss: Boolean = true,
     val createdAt: Long,
     val updatedAt: Long,
 ) {
@@ -261,4 +262,10 @@ object PendingIntentIds {
 
     fun alarmNotificationId(alarmId: Long): Int =
         200_000 + (alarmId.coerceAtLeast(0L) % 100_000L).toInt()
+
+    fun calendarEventTriggerRequestCode(eventId: Long): Int =
+        0x6000_0000 + (eventId.coerceAtLeast(0L) % 0x0FFF_FFFFL).toInt()
+
+    fun calendarEventNotificationId(eventId: Long): Int =
+        400_000 + (eventId.coerceAtLeast(0L) % 100_000L).toInt()
 }

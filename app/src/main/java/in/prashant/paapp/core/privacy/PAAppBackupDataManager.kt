@@ -8,6 +8,9 @@ import `in`.prashant.paapp.core.data.model.ActivityRoutePoint
 import `in`.prashant.paapp.core.data.model.ActivitySession
 import `in`.prashant.paapp.core.data.model.ActivitySessionStatus
 import `in`.prashant.paapp.core.data.model.ActivityType
+import `in`.prashant.paapp.core.data.model.CalendarEvent
+import `in`.prashant.paapp.core.data.model.CalendarEventCategory
+import `in`.prashant.paapp.core.data.model.CalendarEventColor
 import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.GeoPoint
@@ -29,6 +32,7 @@ import `in`.prashant.paapp.core.data.preferences.UserPreferencesRepository
 import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.repository.ActivityRepository
+import `in`.prashant.paapp.core.data.repository.CalendarEventRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
@@ -53,6 +57,7 @@ data class BackupSummaryCounts(
     val activitySessionsCount: Int,
     val routePointsCount: Int,
     val includesHomeReference: Boolean,
+    val calendarEventsCount: Int = 0,
 )
 
 data class ParsedPAAppBackup(
@@ -68,6 +73,7 @@ data class ParsedPAAppBackup(
     val activitySessions: List<ActivitySession>,
     val routePoints: List<ActivityRoutePoint>,
     val summary: BackupSummaryCounts,
+    val calendarEvents: List<CalendarEvent> = emptyList(),
 )
 
 sealed interface BackupParseResult {
@@ -99,6 +105,7 @@ class PAAppBackupDataManager(
     private val liveLocationRepository: LiveLocationRepository? = null,
     private val sessionController: ActivitySessionController? = null,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val calendarEventRepository: CalendarEventRepository? = null,
 ) {
 
     suspend fun exportToJson(includeHomeReference: Boolean = false): Result<String> = runCatching {
@@ -111,11 +118,12 @@ class PAAppBackupDataManager(
         val alarms = focusAlarmRepository.getAllAlarmsSnapshot()
         val sessions = activityRepository.observeAllSessions().first()
         val routePoints = activityRepository.observeAllRoutePoints().first()
+        val calendarEvents = calendarEventRepository?.getAllEventsSnapshot().orEmpty()
 
         val root = JSONObject().apply {
             put("format", FORMAT_ID)
             put("schemaVersion", SUPPORTED_SCHEMA_VERSION)
-            put("databaseVersion", 4)
+            put("databaseVersion", 5)
             put("exportedAtMillis", clock.millis())
             put("themeMode", theme.name)
             if (homeRef != null) {
@@ -131,6 +139,7 @@ class PAAppBackupDataManager(
             put("tasks", JSONArray(tasks.map(::encodeTask)))
             put("taskOccurrences", JSONArray(occurrences.map(::encodeOccurrence)))
             put("reminders", JSONArray(reminders.map(::encodeReminder)))
+            put("calendarEvents", JSONArray(calendarEvents.map(::encodeCalendarEvent)))
             put("focusAlarms", JSONArray(alarms.map(::encodeAlarm)))
             put("activitySessions", JSONArray(sessions.map(::encodeActivitySession)))
             put("activityRoutePoints", JSONArray(routePoints.map(::encodeRoutePoint)))
@@ -211,6 +220,7 @@ class PAAppBackupDataManager(
             val tasks = decodeArray(root.optJSONArray("tasks"), ::decodeTask)
             val occurrences = decodeArray(root.optJSONArray("taskOccurrences"), ::decodeOccurrence)
             val reminders = decodeArray(root.optJSONArray("reminders"), ::decodeReminder)
+            val calendarEvents = decodeArray(root.optJSONArray("calendarEvents"), ::decodeCalendarEvent)
             val alarms = decodeArray(root.optJSONArray("focusAlarms"), ::decodeAlarm)
             val sessions = decodeArray(root.optJSONArray("activitySessions"), ::decodeActivitySession)
             val routePoints = decodeArray(root.optJSONArray("activityRoutePoints"), ::decodeRoutePoint)
@@ -223,6 +233,7 @@ class PAAppBackupDataManager(
                 activitySessionsCount = sessions.size,
                 routePointsCount = routePoints.size,
                 includesHomeReference = homeRef != null,
+                calendarEventsCount = calendarEvents.size,
             )
 
             BackupParseResult.Success(
@@ -239,6 +250,7 @@ class PAAppBackupDataManager(
                     activitySessions = sessions,
                     routePoints = routePoints,
                     summary = counts,
+                    calendarEvents = calendarEvents,
                 ),
             )
         }.getOrElse { err ->
@@ -249,6 +261,7 @@ class PAAppBackupDataManager(
     suspend fun restoreFromBackup(backup: ParsedPAAppBackup): Result<BackupSummaryCounts> = runCatching {
         sessionController?.finishSession()
         reminderRepository.deleteAllReminders()
+        calendarEventRepository?.deleteAllEvents()
         focusAlarmRepository.deleteAllAlarms()
         taskRepository.deleteAllTasks()
         activityRepository.deleteAllSessions()
@@ -261,6 +274,7 @@ class PAAppBackupDataManager(
             reminders = backup.reminders,
             taskIdMap = taskIdMap,
         )
+        calendarEventRepository?.restoreEvents(backup.calendarEvents)
         focusAlarmRepository.restoreAlarms(backup.alarms)
 
         val routesBySession = backup.routePoints.groupBy { it.sessionId }
@@ -329,6 +343,7 @@ class PAAppBackupDataManager(
 
     suspend fun clearPlannerDataOnly() {
         reminderRepository.deleteAllReminders()
+        calendarEventRepository?.deleteAllEvents()
         focusAlarmRepository.deleteAllAlarms()
         taskRepository.deleteAllTasks()
     }
@@ -338,6 +353,7 @@ class PAAppBackupDataManager(
         val currentProfile = userProfileRepository.userProfile.first()
         ProfilePhotoStorage.deletePhoto(currentProfile.profilePhotoPath)
         reminderRepository.deleteAllReminders()
+        calendarEventRepository?.deleteAllEvents()
         focusAlarmRepository.deleteAllAlarms()
         taskRepository.deleteAllTasks()
         activityRepository.deleteAllSessions()
@@ -593,6 +609,7 @@ class PAAppBackupDataManager(
         put("repeatWeekdays", JSONArray(a.repeatWeekdays.map { it.name }))
         put("isEnabled", a.isEnabled)
         put("snoozeDurationMinutes", a.snoozeDurationMinutes)
+        put("requireCameraDismiss", a.requireCameraDismiss)
         put("createdAt", a.createdAt)
         put("updatedAt", a.updatedAt)
     }
@@ -612,10 +629,48 @@ class PAAppBackupDataManager(
             repeatWeekdays = weekdays,
             isEnabled = obj.optBoolean("isEnabled", true),
             snoozeDurationMinutes = obj.optInt("snoozeDurationMinutes", FocusAlarm.DEFAULT_SNOOZE_MINUTES).coerceIn(1, 60),
+            requireCameraDismiss = obj.optBoolean("requireCameraDismiss", true),
             createdAt = obj.optLong("createdAt", clock.millis()),
             updatedAt = obj.optLong("updatedAt", clock.millis()),
         )
     }
+
+    private fun encodeCalendarEvent(e: CalendarEvent): JSONObject = JSONObject().apply {
+        put("id", e.id)
+        put("title", e.title)
+        e.description?.let { put("description", it) }
+        put("startDate", e.startDate.toString())
+        put("startTime", e.startTime.toString())
+        put("endDate", e.endDate.toString())
+        put("endTime", e.endTime.toString())
+        e.optionalLink?.let { put("optionalLink", it) }
+        put("category", e.category.name)
+        put("color", e.color.name)
+        put("reminderEnabled", e.reminderEnabled)
+        put("reminderMinutesBefore", e.reminderMinutesBefore)
+        put("reminderSchedulingMode", e.reminderSchedulingMode.name)
+        put("createdAt", e.createdAt)
+        put("updatedAt", e.updatedAt)
+    }
+
+    private fun decodeCalendarEvent(obj: JSONObject): CalendarEvent = CalendarEvent(
+        id = obj.optLong("id", 0L),
+        title = obj.getString("title").ifBlank { "Event" },
+        description = if (obj.has("description") && !obj.isNull("description")) obj.getString("description") else null,
+        startDate = LocalDate.parse(obj.getString("startDate")),
+        startTime = LocalTime.parse(obj.getString("startTime")),
+        endDate = LocalDate.parse(obj.getString("endDate")),
+        endTime = LocalTime.parse(obj.getString("endTime")),
+        optionalLink = if (obj.has("optionalLink") && !obj.isNull("optionalLink")) obj.getString("optionalLink") else null,
+        category = CalendarEventCategory.entries.find { it.name == obj.optString("category") } ?: CalendarEventCategory.PERSONAL,
+        color = CalendarEventColor.entries.find { it.name == obj.optString("color") } ?: CalendarEventColor.PERIWINKLE,
+        reminderEnabled = obj.optBoolean("reminderEnabled", false),
+        reminderMinutesBefore = obj.optInt("reminderMinutesBefore", CalendarEvent.DEFAULT_REMINDER_MINUTES_BEFORE),
+        reminderSchedulingMode = ReminderSchedulingMode.entries.find { it.name == obj.optString("reminderSchedulingMode") }
+            ?: ReminderSchedulingMode.FLEXIBLE_WORKMANAGER,
+        createdAt = obj.optLong("createdAt", clock.millis()),
+        updatedAt = obj.optLong("updatedAt", clock.millis()),
+    )
 
     private fun encodeActivitySession(s: ActivitySession): JSONObject = JSONObject().apply {
         put("id", s.id)

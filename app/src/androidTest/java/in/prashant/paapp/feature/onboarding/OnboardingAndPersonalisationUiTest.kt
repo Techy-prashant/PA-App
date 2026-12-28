@@ -105,6 +105,8 @@ class OnboardingAndPersonalisationUiTest {
         testContainer = object : AppContainer {
             override val taskRepository: TaskRepository = OfflineTaskRepository(database.taskDao(), database.taskOccurrenceDao())
             override val reminderRepository: ReminderRepository = OfflineReminderRepository(database.reminderDao())
+            override val calendarEventRepository: `in`.prashant.paapp.core.data.repository.CalendarEventRepository =
+                `in`.prashant.paapp.core.data.repository.OfflineCalendarEventRepository(database.calendarEventDao())
             override val focusAlarmRepository: FocusAlarmRepository = OfflineFocusAlarmRepository(database.focusAlarmDao())
             override val activityRepository: ActivityRepository = activityRepo
             override val stepSensorMonitor: StepSensorMonitor = stepMonitor

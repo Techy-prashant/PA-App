@@ -148,6 +148,8 @@ class ActivityTrackingUiTest {
         appContainer = object : AppContainer {
             override val taskRepository: TaskRepository = taskRepo
             override val reminderRepository: ReminderRepository = reminderRepo
+            override val calendarEventRepository: `in`.prashant.paapp.core.data.repository.CalendarEventRepository =
+                `in`.prashant.paapp.core.data.repository.OfflineCalendarEventRepository(database.calendarEventDao())
             override val focusAlarmRepository: FocusAlarmRepository = alarmRepo
             override val activityRepository: ActivityRepository = activityRepo
             override val stepSensorMonitor: StepSensorMonitor = stepMonitor
@@ -188,10 +190,15 @@ class ActivityTrackingUiTest {
             }
         }
 
-        // Quick Create -> Activity Session navigates directly to Activity without "Soon" badge
+        // Activity GPS tracking lives strictly in the Activity tab (Quick Create -> Activity Session opens Calendar Event)
         composeRule.onNodeWithContentDescription("Create new item").performClick()
         assertEquals(0, composeRule.onAllNodesWithText("Soon").fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("Activity Session").assertIsDisplayed()
+        composeRule.onNodeWithText("Calendar").assertIsDisplayed()
         composeRule.onNodeWithText("Activity Session").performClick()
+        composeRule.onNodeWithText("New activity session").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Activity").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("No recorded activity").performScrollTo().assertIsDisplayed()
@@ -340,8 +347,7 @@ class ActivityTrackingUiTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Create new item").performClick()
-        composeRule.onNodeWithText("Activity Session").performClick()
+        composeRule.onNodeWithContentDescription("Activity").performClick()
         composeRule.onNodeWithText("Steps: Unavailable").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Start walk").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 3_000) {

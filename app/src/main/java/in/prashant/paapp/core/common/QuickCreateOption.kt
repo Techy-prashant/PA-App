@@ -22,7 +22,7 @@ enum class QuickCreateOption(
     ),
     ACTIVITY(
         title = "Activity Session",
-        subtitle = "Start or log walking, running, or travel movement",
-        tag = "Activity",
+        subtitle = "Schedule a calendar event or time block",
+        tag = "Calendar",
     ),
 }

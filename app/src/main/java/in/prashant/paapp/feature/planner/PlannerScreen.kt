@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
 import `in`.prashant.paapp.core.data.DayChipItem
+import `in`.prashant.paapp.core.data.model.CalendarEvent
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.RecurrenceEngine
@@ -98,6 +99,11 @@ fun PlannerScreen(
     onToggleAlarmEnabled: (FocusAlarm, Boolean) -> Unit = { _, _ -> },
     onSnoozeAlarm: (Long) -> Unit = {},
     onDismissAlarm: (Long) -> Unit = {},
+    onViewModeSelected: (PlannerViewMode) -> Unit = {},
+    onSelectCalendarDate: (LocalDate) -> Unit = {},
+    onShiftCalendarDay: (Long) -> Unit = {},
+    onShiftCalendarMonth: (Long) -> Unit = {},
+    onEventClick: (CalendarEvent) -> Unit = {},
 ) {
     val filterRowState = rememberLazyListState()
 
@@ -151,6 +157,14 @@ fun PlannerScreen(
                 }
             }
 
+            item(key = "planner_view_mode_switcher") {
+                PlannerViewModeSwitcher(
+                    selectedMode = uiState.viewMode,
+                    onModeSelected = onViewModeSelected,
+                )
+            }
+
+            if (uiState.viewMode == PlannerViewMode.LIST) {
             item(key = "planner_filter_strip") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -202,8 +216,60 @@ fun PlannerScreen(
                     }
                 }
             }
+            }
 
-            if (uiState.errorMessage != null) {
+            if (uiState.viewMode == PlannerViewMode.DAY) {
+                item(key = "planner_day_timeline") {
+                    PlannerDayTimelineView(
+                        selectedDate = uiState.selectedCalendarDate,
+                        today = uiState.referenceDate,
+                        nowTime = uiState.referenceTime,
+                        events = uiState.calendarEvents,
+                        tasksForDate = uiState.tasksForSelectedCalendarDate,
+                        onPreviousDay = { onShiftCalendarDay(-1L) },
+                        onNextDay = { onShiftCalendarDay(1L) },
+                        onEventClick = onEventClick,
+                        onTaskClick = onItemClick,
+                        onToggleTask = onToggleItemCompletion,
+                    )
+                }
+            } else if (uiState.viewMode == PlannerViewMode.WEEK) {
+                item(key = "planner_week_timeline") {
+                    val weekStart = uiState.weekDays.firstOrNull()?.date
+                        ?: uiState.selectedCalendarDate.with(java.time.DayOfWeek.MONDAY)
+                    PlannerWeekTimelineView(
+                        weekStart = weekStart,
+                        selectedDate = uiState.selectedCalendarDate,
+                        today = uiState.referenceDate,
+                        nowTime = uiState.referenceTime,
+                        events = uiState.calendarEvents,
+                        onSelectDate = { d ->
+                            onSelectCalendarDate(d)
+                            onViewModeSelected(PlannerViewMode.DAY)
+                        },
+                        onPreviousWeek = onPreviousWeek,
+                        onNextWeek = onNextWeek,
+                        onEventClick = onEventClick,
+                    )
+                }
+            } else if (uiState.viewMode == PlannerViewMode.MONTH) {
+                item(key = "planner_month_calendar") {
+                    PlannerMonthCalendarView(
+                        displayedMonth = uiState.displayedMonth,
+                        selectedDate = uiState.selectedCalendarDate,
+                        today = uiState.referenceDate,
+                        events = uiState.calendarEvents,
+                        tasksForSelectedDate = uiState.tasksForSelectedCalendarDate,
+                        taskDatesInMonth = uiState.taskDatesInDisplayedMonth,
+                        onPreviousMonth = { onShiftCalendarMonth(-1L) },
+                        onNextMonth = { onShiftCalendarMonth(1L) },
+                        onSelectDate = onSelectCalendarDate,
+                        onEventClick = onEventClick,
+                        onTaskClick = onItemClick,
+                        onToggleTask = onToggleItemCompletion,
+                    )
+                }
+            } else if (uiState.errorMessage != null) {
                 item(key = "planner_error") {
                     PAAppSurfaceCard {
                         Text(
@@ -415,6 +481,24 @@ fun PlannerScreen(
                             onReminderClick = onReminderClick,
                             onToggleCompleted = onToggleReminderCompleted,
                         )
+                        if (uiState.calendarEvents.isNotEmpty()) {
+                            item(key = "header_calendar_events_all") {
+                                PAAppSectionHeader(
+                                    title = "Calendar events",
+                                    subtitle = "${uiState.calendarEvents.size} event${if (uiState.calendarEvents.size == 1) "" else "s"}",
+                                )
+                            }
+                            items(
+                                items = uiState.calendarEvents,
+                                key = { "all_event_${it.id}" },
+                            ) { event ->
+                                PlannerEventRowCard(
+                                    event = event,
+                                    referenceDate = uiState.referenceDate,
+                                    onClick = { onEventClick(event) },
+                                )
+                            }
+                        }
                         focusAlarmSection(
                             sectionKey = "focus_alarms",
                             title = "Focus alarms",
@@ -480,6 +564,24 @@ fun PlannerScreen(
                             onReminderClick = onReminderClick,
                             onToggleCompleted = onToggleReminderCompleted,
                         )
+                        if (uiState.filteredCalendarEvents.isNotEmpty()) {
+                            item(key = "header_calendar_events_date") {
+                                PAAppSectionHeader(
+                                    title = "Calendar events",
+                                    subtitle = "${uiState.filteredCalendarEvents.size} event${if (uiState.filteredCalendarEvents.size == 1) "" else "s"}",
+                                )
+                            }
+                            items(
+                                items = uiState.filteredCalendarEvents,
+                                key = { "date_event_${it.id}" },
+                            ) { event ->
+                                PlannerEventRowCard(
+                                    event = event,
+                                    referenceDate = uiState.referenceDate,
+                                    onClick = { onEventClick(event) },
+                                )
+                            }
+                        }
                         focusAlarmSection(
                             sectionKey = "date_alarms",
                             title = "Focus alarms",

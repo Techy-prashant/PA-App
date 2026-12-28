@@ -49,6 +49,7 @@ data class LiveLocationState(
     val targetZoom: Double = AdaptiveMapZoomCalculator.MAX_ZOOM,
     val isAutoFollowEnabled: Boolean = true,
     val isForegroundUpdating: Boolean = false,
+    val localityLabel: String? = null,
     val errorMessage: String? = null,
 ) {
     val locationAccuracyMeters: Float?

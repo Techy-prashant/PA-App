@@ -358,7 +358,7 @@ fun LocalTravelMapCard(
                     }
                 }
 
-                // Bottom-left attribution & graceful status indicators
+                // Bottom-left cached locality label & offline status (replaces prominent provider pill visually)
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -367,24 +367,20 @@ fun LocalTravelMapCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (hasRealFix) {
-                        Surface(
-                            shape = CircleShape,
-                            color = PAAppTheme.colors.cardSurface.copy(alpha = 0.88f),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .semantics {
-                                    contentDescription = "OpenStreetMap copyright notice"
-                                }
-                                .clickable {
-                                    runCatching { uriHandler.openUri(tileSourceConfig.attributionUrl) }
-                                },
-                        ) {
-                            Text(
-                                text = tileSourceConfig.attributionText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = badgeInk.copy(alpha = 0.84f),
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                            )
+                        val localityText = liveLocationState.localityLabel?.takeIf { it.isNotBlank() }
+                        if (localityText != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = PAAppTheme.colors.cardSurface.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, mapBorderColor),
+                            ) {
+                                Text(
+                                    text = localityText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeInk,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                         if (tileLoadFailed) {
                             Surface(
@@ -451,6 +447,31 @@ fun LocalTravelMapCard(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Subtle, accessible, legally compliant OSM/OpenMapTiles attribution link
+                if (hasRealFix) {
+                    Surface(
+                        shape = CircleShape,
+                        color = PAAppTheme.colors.cardSurface.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = PAAppTheme.spacing.sm, bottom = PAAppTheme.spacing.xs)
+                            .clip(CircleShape)
+                            .semantics {
+                                contentDescription = tileSourceConfig.attributionText
+                            }
+                            .clickable {
+                                runCatching { uriHandler.openUri(tileSourceConfig.attributionUrl) }
+                            },
+                    ) {
+                        Text(
+                            text = "© OSM",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = badgeInk.copy(alpha = 0.72f),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
                     }
                 }
             }
@@ -539,11 +560,16 @@ private fun LiveMapLibreSurface(
     var hasInitialCameraPositioned by remember { mutableStateOf(false) }
     var haloExpanded by remember { mutableStateOf(false) }
 
-    // Restrained 1Hz toggle interpolated smoothly on GPU by MapLibre TransitionOptions
-    LaunchedEffect(Unit) {
+    // Restrained 1Hz toggle interpolated smoothly on GPU by MapLibre TransitionOptions,
+    // paused whenever reduced motion is requested or Home is not resumed.
+    val reducedMotion = `in`.prashant.paapp.core.design.rememberPrefersReducedMotion()
+    LaunchedEffect(reducedMotion, lifecycleOwner) {
+        if (reducedMotion) return@LaunchedEffect
         while (true) {
             delay(1_150L)
-            haloExpanded = !haloExpanded
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                haloExpanded = !haloExpanded
+            }
         }
     }
 
@@ -625,14 +651,19 @@ private fun LiveMapLibreSurface(
         }
     }
 
-    // Sync GeoJSON user marker + accuracy radius + travel route segments on fix/theme/pulse changes
-    LaunchedEffect(activeStyle, fix, segments, focusedMode, targetZoom, dark, haloExpanded) {
+    // Sync route overlay ONLY when segments, filter, or theme change (decoupled from pulse!)
+    LaunchedEffect(activeStyle, segments, focusedMode, dark) {
         val style = activeStyle ?: return@LaunchedEffect
         updateTravelRoutesOverlay(
             style = style,
             segments = segments,
             focusedMode = focusedMode,
         )
+    }
+
+    // Sync user marker + accuracy radius + GPU-interpolated halo pulse independently
+    LaunchedEffect(activeStyle, fix, targetZoom, dark, haloExpanded) {
+        val style = activeStyle ?: return@LaunchedEffect
         updateUserLocationMarker(
             style = style,
             fix = fix,

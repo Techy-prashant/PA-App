@@ -120,6 +120,8 @@ class PrivacyAndAdaptiveUiTest {
         container = object : AppContainer {
             override val taskRepository: TaskRepository = taskRepo
             override val reminderRepository: ReminderRepository = reminderRepo
+            override val calendarEventRepository: `in`.prashant.paapp.core.data.repository.CalendarEventRepository =
+                `in`.prashant.paapp.core.data.repository.OfflineCalendarEventRepository(database.calendarEventDao())
             override val focusAlarmRepository: FocusAlarmRepository = alarmRepo
             override val activityRepository: ActivityRepository = activityRepo
             override val stepSensorMonitor: StepSensorMonitor = stepMonitor

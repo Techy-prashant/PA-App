@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.data.DayChipItem
 import `in`.prashant.paapp.core.data.FoundationShellRepository
+import `in`.prashant.paapp.core.data.model.CalendarEvent
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.OccurrenceStatus
@@ -13,6 +14,7 @@ import `in`.prashant.paapp.core.data.model.Reminder
 import `in`.prashant.paapp.core.data.model.ReminderScheduleCalculator
 import `in`.prashant.paapp.core.data.model.ResolvedSchedulePrecision
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
+import `in`.prashant.paapp.core.data.repository.CalendarEventRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
@@ -30,6 +32,7 @@ import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.format.TextStyle
 import java.util.Locale
@@ -56,6 +59,13 @@ data class PlannerUiState(
     val weekDays: List<DayChipItem>,
     val weekOffset: Long = 0L,
     val filter: PlannerFilter = PlannerFilter.All,
+    val viewMode: PlannerViewMode = PlannerViewMode.LIST,
+    val selectedCalendarDate: LocalDate = LocalDate.now(),
+    val displayedMonth: YearMonth = YearMonth.now(),
+    val calendarEvents: List<CalendarEvent> = emptyList(),
+    val filteredCalendarEvents: List<CalendarEvent> = emptyList(),
+    val tasksForSelectedCalendarDate: List<ScheduledTaskItem> = emptyList(),
+    val taskDatesInDisplayedMonth: Set<LocalDate> = emptySet(),
     val referenceDate: LocalDate = LocalDate.now(),
     val referenceTime: LocalTime = LocalTime.now(),
     val todayTasks: List<ScheduledTaskItem> = emptyList(),
@@ -86,13 +96,15 @@ data class PlannerUiState(
                 skippedTasks.isNotEmpty() ||
                 activeReminders.isNotEmpty() ||
                 completedReminders.isNotEmpty() ||
-                focusAlarms.isNotEmpty()
+                focusAlarms.isNotEmpty() ||
+                calendarEvents.isNotEmpty()
             is PlannerFilter.ByDate -> filteredTimedTasks.isNotEmpty() ||
                 filteredUntimedTasks.isNotEmpty() ||
                 filteredCompletedTasks.isNotEmpty() ||
                 filteredSkippedTasks.isNotEmpty() ||
                 filteredReminders.isNotEmpty() ||
-                filteredFocusAlarms.isNotEmpty()
+                filteredFocusAlarms.isNotEmpty() ||
+                filteredCalendarEvents.isNotEmpty()
         }
 }
 
@@ -103,12 +115,16 @@ class PlannerViewModel(
     private val reminderRepository: ReminderRepository? = null,
     private val focusAlarmRepository: FocusAlarmRepository? = null,
     private val scheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler,
+    private val calendarEventRepository: CalendarEventRepository? = null,
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
     private val initialWeekDays: List<DayChipItem> = shellRepository.buildWeekStrip(today)
     private val filterFlow = MutableStateFlow<PlannerFilter>(PlannerFilter.All)
     private val weekOffsetFlow = MutableStateFlow(0L)
+    private val viewModeFlow = MutableStateFlow(PlannerViewMode.LIST)
+    private val selectedCalendarDateFlow = MutableStateFlow(today)
+    private val displayedMonthFlow = MutableStateFlow(YearMonth.from(today))
 
     private val taskTupleFlow = combine(
         taskRepository.observeAllTasks(),
@@ -118,14 +134,22 @@ class PlannerViewModel(
     private val alertsTupleFlow = combine(
         reminderRepository?.observeAllReminders() ?: flowOf(emptyList()),
         focusAlarmRepository?.observeAllAlarms() ?: flowOf(emptyList()),
-    ) { reminders, alarms -> reminders to alarms }
+        calendarEventRepository?.observeAllEvents() ?: flowOf(emptyList()),
+    ) { reminders, alarms, events -> Triple(reminders, alarms, events) }
+
+    private val calendarUiStateFlow = combine(
+        viewModeFlow,
+        selectedCalendarDateFlow,
+        displayedMonthFlow,
+    ) { mode, selectedDate, displayedMonth -> Triple(mode, selectedDate, displayedMonth) }
 
     val uiState: StateFlow<PlannerUiState> = combine(
         taskTupleFlow,
         alertsTupleFlow,
         filterFlow,
         weekOffsetFlow,
-    ) { (allTasks, allOccurrences), (allReminders, allAlarms), filter, weekOffset ->
+        calendarUiStateFlow,
+    ) { (allTasks, allOccurrences), (allReminders, allAlarms, allEvents), filter, weekOffset, (viewMode, selectedCalDate, displayedMonth) ->
         val currentDate = LocalDate.now(clock)
         val currentTime = LocalTime.now(clock)
         val nowZoned = ZonedDateTime.now(clock)
@@ -133,6 +157,20 @@ class PlannerViewModel(
         val exactAllowed = scheduler.canScheduleExactAlarms()
         val taskTitlesById = allTasks.associate { it.id to it.title }
         val weekDays = buildWeekStrip(currentDate, weekOffset)
+
+        val monthTasksExpanded = RecurrenceEngine.expandSchedule(
+            tasks = allTasks,
+            occurrences = allOccurrences,
+            rangeStart = displayedMonth.atDay(1),
+            rangeEnd = displayedMonth.atEndOfMonth(),
+        )
+        val taskDatesInMonth = monthTasksExpanded.map { it.effectiveDate }.toSet()
+        val selectedDateTasks = RecurrenceEngine.expandSchedule(
+            tasks = allTasks,
+            occurrences = allOccurrences,
+            rangeStart = selectedCalDate,
+            rangeEnd = selectedCalDate,
+        )
 
         val reminderUiItems = allReminders.map { rem ->
             ReminderUiItem(
@@ -184,6 +222,13 @@ class PlannerViewModel(
                     weekDays = weekDays,
                     weekOffset = weekOffset,
                     filter = filter,
+                    viewMode = viewMode,
+                    selectedCalendarDate = selectedCalDate,
+                    displayedMonth = displayedMonth,
+                    calendarEvents = allEvents,
+                    filteredCalendarEvents = allEvents.filter { it.occursOn(currentDate) },
+                    tasksForSelectedCalendarDate = selectedDateTasks,
+                    taskDatesInDisplayedMonth = taskDatesInMonth,
                     referenceDate = currentDate,
                     referenceTime = currentTime,
                     todayTasks = todayAndOverdue,
@@ -217,6 +262,13 @@ class PlannerViewModel(
                     weekDays = weekDays,
                     weekOffset = weekOffset,
                     filter = filter,
+                    viewMode = viewMode,
+                    selectedCalendarDate = selectedCalDate,
+                    displayedMonth = displayedMonth,
+                    calendarEvents = allEvents,
+                    filteredCalendarEvents = allEvents.filter { it.occursOn(filter.date) },
+                    tasksForSelectedCalendarDate = selectedDateTasks,
+                    taskDatesInDisplayedMonth = taskDatesInMonth,
                     referenceDate = currentDate,
                     referenceTime = currentTime,
                     filteredTimedTasks = active.filter { it.effectiveTime != null },
@@ -260,6 +312,27 @@ class PlannerViewModel(
 
     fun selectDateFilter(date: LocalDate) {
         filterFlow.value = PlannerFilter.ByDate(date)
+        selectedCalendarDateFlow.value = date
+        displayedMonthFlow.value = YearMonth.from(date)
+    }
+
+    fun setViewMode(mode: PlannerViewMode) {
+        viewModeFlow.value = mode
+    }
+
+    fun selectCalendarDate(date: LocalDate) {
+        selectedCalendarDateFlow.value = date
+        displayedMonthFlow.value = YearMonth.from(date)
+    }
+
+    fun shiftCalendarDay(days: Long) {
+        val next = selectedCalendarDateFlow.value.plusDays(days)
+        selectedCalendarDateFlow.value = next
+        displayedMonthFlow.value = YearMonth.from(next)
+    }
+
+    fun shiftCalendarMonth(months: Long) {
+        displayedMonthFlow.value = displayedMonthFlow.value.plusMonths(months)
     }
 
     fun previousWeek() {
@@ -277,6 +350,9 @@ class PlannerViewModel(
         if (currentFilter is PlannerFilter.ByDate) {
             filterFlow.value = PlannerFilter.ByDate(currentFilter.date.plusWeeks(delta))
         }
+        val nextCalDate = selectedCalendarDateFlow.value.plusWeeks(delta)
+        selectedCalendarDateFlow.value = nextCalDate
+        displayedMonthFlow.value = YearMonth.from(nextCalDate)
     }
 
     fun toggleItemCompletion(item: ScheduledTaskItem) {
@@ -404,6 +480,7 @@ class PlannerViewModel(
             reminderRepository: ReminderRepository,
             focusAlarmRepository: FocusAlarmRepository,
             scheduler: ReminderAlarmScheduler,
+            calendarEventRepository: CalendarEventRepository,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -413,6 +490,7 @@ class PlannerViewModel(
                     reminderRepository = reminderRepository,
                     focusAlarmRepository = focusAlarmRepository,
                     scheduler = scheduler,
+                    calendarEventRepository = calendarEventRepository,
                 ) as T
             }
         }

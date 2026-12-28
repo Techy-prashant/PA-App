@@ -26,10 +26,14 @@ class SystemRescheduleReceiver : BroadcastReceiver() {
             try {
                 val reminders = app.appContainer.reminderRepository.getAllRemindersSnapshot()
                 val alarms = app.appContainer.focusAlarmRepository.getAllAlarmsSnapshot()
+                val events = app.appContainer.calendarEventRepository.getAllEventsSnapshot()
                 app.appContainer.reminderAlarmScheduler.rescheduleAll(
                     reminders = reminders,
                     alarms = alarms,
                 )
+                events.filter { it.reminderEnabled }.forEach { event ->
+                    app.appContainer.reminderAlarmScheduler.scheduleCalendarEventReminder(event)
+                }
             } finally {
                 pendingResult.finish()
             }

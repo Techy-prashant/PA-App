@@ -139,6 +139,8 @@ class RemindersAndAlarmsUiTest {
         appContainer = object : AppContainer {
             override val taskRepository: TaskRepository = taskRepo
             override val reminderRepository: ReminderRepository = remRepo
+            override val calendarEventRepository: `in`.prashant.paapp.core.data.repository.CalendarEventRepository =
+                `in`.prashant.paapp.core.data.repository.OfflineCalendarEventRepository(database.calendarEventDao())
             override val focusAlarmRepository: FocusAlarmRepository = alarmRepo
             override val activityRepository: ActivityRepository = activityRepo
             override val stepSensorMonitor: StepSensorMonitor = stepMonitor
@@ -268,6 +270,8 @@ class RemindersAndAlarmsUiTest {
         assertTrue(snoozed)
         assertFalse(dismissed)
 
+        // Verify guaranteed non-camera fallback dismiss path works cleanly
+        composeRule.onNodeWithText("Camera not working? Dismiss without camera").performClick()
         composeRule.onNodeWithText("Dismiss alarm").performClick()
         assertTrue(dismissed)
     }
