@@ -117,52 +117,22 @@
 
 ---
 
+### DEC-013 — Reminders, Focus Alarms, Notification Channels & Map Closeout (Phase 05)
+- **Date:** 2026-12-28
+- **Status:** Approved / Implemented
+- **Decision:**
+  - Upgrade Room to `PAAppDatabase` `version = 3` (`MIGRATION_2_3`, schema exported to `app/schemas/.../3.json`), adding `reminders` (`task_id` FK `ON DELETE SET NULL`) and `focus_alarms` without altering or losing existing tasks, occurrences, profile, or preferences.
+  - Schedule deferrable reminders via WorkManager (`2.12.0` unique `OneTimeWorkRequest`) and exact/time-critical schedules via `AlarmManager` (`setExactAndAllowWhileIdle` when opted in + permitted, `setAlarmClock` for Focus Alarms), with transparent inexact fallback (`"May shift slightly"`), deterministic `PendingIntentIds`, and `SystemRescheduleReceiver` across reboot, timezone, system time, package replacement, and exact-alarm permission changes.
+  - Add dedicated notification channels (`reminders`, `focus_alarms`), `FocusAlarmRingingService`, lockscreen-friendly `FocusAlarmRingingActivity` (Snooze / Dismiss), and DataStore `notification_rationale_dismissed` so denied `POST_NOTIFICATIONS` states never crash or nag repeatedly.
+  - Close out Home map issues: remove optional `"OpenFreeMap"` text (permitted per `openfreemap.org` notice while preserving required OpenMapTiles/OpenStreetMap attribution) with clickable `© OpenMapTiles · © OpenStreetMap contributors` linked to `https://www.openstreetmap.org/copyright`; fix `MapView.onCreate(null)` post-resume lifecycle attachment and add balanced-power/`LocationManagerCompat` fallbacks + `elapsedRealtimeNanos()` fix-age handling.
+- **Rationale:** Guarantees reliable offline reminders and focus alarms across Android 12–16+ permission models while preserving frozen Phase 04 visual design, legal open-map attribution, and truthful GPS status reporting.
+
 ## Remaining Open Decisions (Deferred to Future Phases)
 
 | ID | Category | Question | Notes |
-|### DEC-012 — Live Location-Centred MapLibre Home Map & Adaptive Distance Zoom
-- **Date:** 2026-12-28
-- **Status:** Approved / Implemented
-- **Decision:**
-  - Replace the decorative Canvas street map in `LocalTravelMapCard` with a real MapLibre Native Android (`org.maplibre.gl:android-sdk-opengl:13.8.1`) vector map using OpenFreeMap vector tiles (`https://tiles.openfreemap.org/planet`, OpenMapTiles schema) behind configurable `MapTileSourceConfig` and visible `© OpenFreeMap · OpenStreetMap` attribution.
-  - Author custom PA-App Light (`#F8F5EC` warm cream base) and Dark (`#122826` slate-teal base) MapLibre Style JSON documents in `PAAppMapStyle` rendering real street, park, water, and flat building geometry without POIs, traffic, 3D buildings, or excessive labels.
-  - Implement foreground-only location tracking (`FusedLiveLocationRepository` + `play-services-location:21.4.0`) with `getCurrentLocation()` + foreground `requestLocationUpdates()` (`ON_RESUME` to `ON_STOP`), filtering poor-accuracy, stale, jitter, and single-spike outlier fixes via `LocationFixFilter`.
-  - Persist the initial valid fix locally in DataStore (`UserPreferencesRepository`) as the Home reference point (recalibratable/resettable in Settings -> `Access & Data`), while always centering the camera on `currentLocation` (or offering a `Recenter` action after manual pan) and calculating smooth piecewise-linear adaptive zoom (`17.5` stationary down to `6.0` regional, capped at `14.2` for approximate fixes) from distance between Home reference and current location.
-- **Rationale:** Satisfies real geographical accuracy, responsive distance-based zoom, zero third-party navigation clutter, full Light/Dark illustration harmony, and strict local-first coordinate privacy without API keys or WebViews.
-
----|### DEC-012 — Live Location-Centred MapLibre Home Map & Adaptive Distance Zoom
-- **Date:** 2026-12-28
-- **Status:** Approved / Implemented
-- **Decision:**
-  - Replace the decorative Canvas street map in `LocalTravelMapCard` with a real MapLibre Native Android (`org.maplibre.gl:android-sdk-opengl:13.8.1`) vector map using OpenFreeMap vector tiles (`https://tiles.openfreemap.org/planet`, OpenMapTiles schema) behind configurable `MapTileSourceConfig` and visible `© OpenFreeMap · OpenStreetMap` attribution.
-  - Author custom PA-App Light (`#F8F5EC` warm cream base) and Dark (`#122826` slate-teal base) MapLibre Style JSON documents in `PAAppMapStyle` rendering real street, park, water, and flat building geometry without POIs, traffic, 3D buildings, or excessive labels.
-  - Implement foreground-only location tracking (`FusedLiveLocationRepository` + `play-services-location:21.4.0`) with `getCurrentLocation()` + foreground `requestLocationUpdates()` (`ON_RESUME` to `ON_STOP`), filtering poor-accuracy, stale, jitter, and single-spike outlier fixes via `LocationFixFilter`.
-  - Persist the initial valid fix locally in DataStore (`UserPreferencesRepository`) as the Home reference point (recalibratable/resettable in Settings -> `Access & Data`), while always centering the camera on `currentLocation` (or offering a `Recenter` action after manual pan) and calculating smooth piecewise-linear adaptive zoom (`17.5` stationary down to `6.0` regional, capped at `14.2` for approximate fixes) from distance between Home reference and current location.
-- **Rationale:** Satisfies real geographical accuracy, responsive distance-based zoom, zero third-party navigation clutter, full Light/Dark illustration harmony, and strict local-first coordinate privacy without API keys or WebViews.
-
----|### DEC-012 — Live Location-Centred MapLibre Home Map & Adaptive Distance Zoom
-- **Date:** 2026-12-28
-- **Status:** Approved / Implemented
-- **Decision:**
-  - Replace the decorative Canvas street map in `LocalTravelMapCard` with a real MapLibre Native Android (`org.maplibre.gl:android-sdk-opengl:13.8.1`) vector map using OpenFreeMap vector tiles (`https://tiles.openfreemap.org/planet`, OpenMapTiles schema) behind configurable `MapTileSourceConfig` and visible `© OpenFreeMap · OpenStreetMap` attribution.
-  - Author custom PA-App Light (`#F8F5EC` warm cream base) and Dark (`#122826` slate-teal base) MapLibre Style JSON documents in `PAAppMapStyle` rendering real street, park, water, and flat building geometry without POIs, traffic, 3D buildings, or excessive labels.
-  - Implement foreground-only location tracking (`FusedLiveLocationRepository` + `play-services-location:21.4.0`) with `getCurrentLocation()` + foreground `requestLocationUpdates()` (`ON_RESUME` to `ON_STOP`), filtering poor-accuracy, stale, jitter, and single-spike outlier fixes via `LocationFixFilter`.
-  - Persist the initial valid fix locally in DataStore (`UserPreferencesRepository`) as the Home reference point (recalibratable/resettable in Settings -> `Access & Data`), while always centering the camera on `currentLocation` (or offering a `Recenter` action after manual pan) and calculating smooth piecewise-linear adaptive zoom (`17.5` stationary down to `6.0` regional, capped at `14.2` for approximate fixes) from distance between Home reference and current location.
-- **Rationale:** Satisfies real geographical accuracy, responsive distance-based zoom, zero third-party navigation clutter, full Light/Dark illustration harmony, and strict local-first coordinate privacy without API keys or WebViews.
-
----|### DEC-012 — Live Location-Centred MapLibre Home Map & Adaptive Distance Zoom
-- **Date:** 2026-12-28
-- **Status:** Approved / Implemented
-- **Decision:**
-  - Replace the decorative Canvas street map in `LocalTravelMapCard` with a real MapLibre Native Android (`org.maplibre.gl:android-sdk-opengl:13.8.1`) vector map using OpenFreeMap vector tiles (`https://tiles.openfreemap.org/planet`, OpenMapTiles schema) behind configurable `MapTileSourceConfig` and visible `© OpenFreeMap · OpenStreetMap` attribution.
-  - Author custom PA-App Light (`#F8F5EC` warm cream base) and Dark (`#122826` slate-teal base) MapLibre Style JSON documents in `PAAppMapStyle` rendering real street, park, water, and flat building geometry without POIs, traffic, 3D buildings, or excessive labels.
-  - Implement foreground-only location tracking (`FusedLiveLocationRepository` + `play-services-location:21.4.0`) with `getCurrentLocation()` + foreground `requestLocationUpdates()` (`ON_RESUME` to `ON_STOP`), filtering poor-accuracy, stale, jitter, and single-spike outlier fixes via `LocationFixFilter`.
-  - Persist the initial valid fix locally in DataStore (`UserPreferencesRepository`) as the Home reference point (recalibratable/resettable in Settings -> `Access & Data`), while always centering the camera on `currentLocation` (or offering a `Recenter` action after manual pan) and calculating smooth piecewise-linear adaptive zoom (`17.5` stationary down to `6.0` regional, capped at `14.2` for approximate fixes) from distance between Home reference and current location.
-- **Rationale:** Satisfies real geographical accuracy, responsive distance-based zoom, zero third-party navigation clutter, full Light/Dark illustration harmony, and strict local-first coordinate privacy without API keys or WebViews.
-
----|
-| **SCOPE-01** | Product | Overlapping tasks/timetable policy | Warn softly vs block overlaps (Phase 02) |
-| **SCOPE-02** | Product | Alarm audio & snooze customisation | System default vs bundled tones (Phase 03) |
-| **SCOPE-03** | Engineering | Exact alarm & full-screen intent policy | `SCHEDULE_EXACT_ALARM` / fallback behaviour (Phase 03) |
-| **SCOPE-04** | Product | Retention period semantics & export format | Retention window vs aggregation view (Phase 04) |
+|---|---|---|---|
+| **SCOPE-01** | Product | Overlapping tasks/timetable policy | Warn softly vs block overlaps (Planner refinement) |
+| **SCOPE-02** | Product | Custom bundled alarm audio tones | Default alarm sound vs bundled tones (Phase 05 implemented system alarm sound + mute/vibration toggles) |
+| **SCOPE-03** | Engineering | Exact alarm & full-screen intent UX | Resolved in DEC-013 with transparent exact-alarm fallback + Settings link; refine OEM battery guidance later |
+| **SCOPE-04** | Product | Retention period semantics & export format | Retention window vs aggregation view (Activity phase) |
 | **SCOPE-05** | Engineering | Activity-session Health Connect & route recording scope | Sensor vs Health Connect & Activity route persistence (Activity phase) |

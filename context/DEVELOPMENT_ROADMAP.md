@@ -54,19 +54,24 @@
 
 ---
 
-## Phase 05: Reminders, Focus Alarms & Notification Reliability
-**Objective:** Implement gentle reminders and dedicated alarms with `AlarmManager`, notification channels, and reboot rescheduling.
-- Implement Android 13+ notification and exact-alarm permission flows with clear rationales.
-- Support snooze/dismiss and optional accountability challenge (opt-in, on-device, accessible fallback).
+## Phase 05: Reminders, Focus Alarms & Home Map Finalisation *(Completed)*
+**Objective:** Implement local reminders, dedicated focus alarms, notification channels, reboot/timezone rescheduling, and close out OpenFreeMap attribution and real-device location reliability on Home.
+- Implemented Room v3 (`PAAppDatabase` `version = 3` with explicit `MIGRATION_2_3`, schema `3.json`) adding `reminders` (`task_id` FK `ON DELETE SET NULL`) and `focus_alarms` (`repeat_weekdays_mask`, `snooze_minutes`, `snoozed_until_epoch_millis`).
+- Implemented `ReminderScheduleCalculator`, `FocusAlarmScheduleCalculator`, deterministic `PendingIntentIds`, `AndroidReminderAlarmScheduler` (WorkManager `2.12.0` + `AlarmManager.setExactAndAllowWhileIdle` / `setAlarmClock` with transparent inexact fallback when exact alarms are denied), and `SystemRescheduleReceiver` (`BOOT_COMPLETED`, `TIMEZONE_CHANGED`, `TIME_SET`, `MY_PACKAGE_REPLACED`, `SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED`).
+- Implemented `PAAppNotificationManager` (`reminders` and `focus_alarms` channels), `ReminderWorker`, `ReminderReceiver`, `FocusAlarmReceiver`, foreground `FocusAlarmRingingService` (media/ringtone sound + vibration respeccing settings), and lockscreen-friendly `FocusAlarmRingingActivity` (Snooze & Dismiss).
+- Integrated Reminders and Focus Alarms cleanly into `PlannerScreen`/`PlannerViewModel`, Global Quick Create (`+`), and Home's concise `Up next` view without redesigning the approved UI or duplicating task-linked reminders.
+- Finalised Home map closeout: removed optional `"OpenFreeMap"` branding per OpenFreeMap's license notice while retaining clickable `© OpenMapTiles · © OpenStreetMap contributors` attribution linking to `https://www.openstreetmap.org/copyright`; fixed `MapView.onCreate(null)` post-resume lifecycle attachment, balanced-power & `LocationManagerCompat` indoor fallbacks, `SystemClock.elapsedRealtimeNanos()` fix-age handling, and indoor accuracy threshold (`350f` m). Note: physical-device outdoor GPS remains unverified until tested on physical hardware (`emulator-5554` used for automated & simulated checks).
+
+**Acceptance Criteria:** Room `2 -> 3` migration & cascade tests, reminder/alarm scheduling & timezone/reboot unit tests, Compose UI tests, lint, debug build, and emulator notification/ringing walkthrough pass.
 
 ---
 
-## Phase 04: Activity Tracking, Steps & Date-Organised History
+## Phase 06: Activity Tracking, Steps & Date-Organised History
 **Objective:** Implement step/activity summaries, user-started GPS route sessions, and date-organised daily history inside **Activity**.
 - Distinguish step-derived distance from GPS session distance honestly.
 - Organise historical task/alarm/activity records by date inside Activity, including streaks and monthly/yearly summaries.
 
 ---
 
-## Phase 05: Illustrations, Onboarding & Release Polish
-**Objective:** Integrate original vector illustrations (per `ILLUSTRATION_GUIDELINES.md`), onboarding, accessibility refinements, and release hardening.
+## Phase 07: Illustrations, Onboarding Refinement & Release Hardening
+**Objective:** Integrate remaining custom vector illustrations (per `ILLUSTRATION_GUIDELINES.md`), accessibility refinements, physical-device verification, and release hardening.

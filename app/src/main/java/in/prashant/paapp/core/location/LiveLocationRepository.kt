@@ -3,8 +3,13 @@ package `in`.prashant.paapp.core.location
 import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
+import android.location.LocationManager
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.Looper
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationAvailability
@@ -216,15 +221,15 @@ class FusedLiveLocationRepository(
         val tokenSource = CancellationTokenSource()
         activeCancellationToken = tokenSource
 
-        val priority = if (permState == LocationPermissionState.PRECISE_GRANTED) {
+        val primaryPriority = if (permState == LocationPermissionState.PRECISE_GRANTED) {
             Priority.PRIORITY_HIGH_ACCURACY
         } else {
             Priority.PRIORITY_BALANCED_POWER_ACCURACY
         }
         val request = CurrentLocationRequest.Builder()
-            .setPriority(priority)
-            .setMaxUpdateAgeMillis(15_000L)
-            .setDurationMillis(10_000L)
+            .setPriority(primaryPriority)
+            .setMaxUpdateAgeMillis(20_000L)
+            .setDurationMillis(8_000L)
             .build()
 
         runCatching {
@@ -232,26 +237,102 @@ class FusedLiveLocationRepository(
                 .addOnSuccessListener { location ->
                     if (location != null) {
                         processCandidateLocation(location, permState)
+                    } else if (permState == LocationPermissionState.PRECISE_GRANTED) {
+                        // Indoors GNSS can return null before satellite lock; fall back to Wi-Fi/Cell fused fix
+                        requestBalancedFallbackFix(permState, tokenSource)
+                    } else {
+                        requestSystemLocationManagerFallback(permState)
                     }
                 }
                 .addOnFailureListener {
-                    _locationState.update { state ->
-                        if (state.currentLocation == null) {
-                            state.copy(
-                                availabilityState = LocationAvailabilityState.PROVIDER_ERROR,
-                                errorMessage = "Unable to obtain a fresh location fix.",
-                            )
-                        } else {
-                            state
-                        }
+                    if (permState == LocationPermissionState.PRECISE_GRANTED) {
+                        requestBalancedFallbackFix(permState, tokenSource)
+                    } else {
+                        requestSystemLocationManagerFallback(permState)
                     }
                 }
         }.onFailure {
-            _locationState.update { state ->
+            requestSystemLocationManagerFallback(permState)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestBalancedFallbackFix(
+        permState: LocationPermissionState,
+        tokenSource: CancellationTokenSource,
+    ) {
+        val balancedRequest = CurrentLocationRequest.Builder()
+            .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
+            .setMaxUpdateAgeMillis(30_000L)
+            .setDurationMillis(6_000L)
+            .build()
+        runCatching {
+            fusedClient.getCurrentLocation(balancedRequest, tokenSource.token)
+                .addOnSuccessListener { location ->
+                    if (location != null) {
+                        processCandidateLocation(location, permState)
+                    } else {
+                        requestSystemLocationManagerFallback(permState)
+                    }
+                }
+                .addOnFailureListener {
+                    requestSystemLocationManagerFallback(permState)
+                }
+        }.onFailure {
+            requestSystemLocationManagerFallback(permState)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun requestSystemLocationManagerFallback(permState: LocationPermissionState) {
+        val lm = appContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            emitProviderUnavailableIfNoFix()
+            return
+        }
+        val provider = when {
+            permState == LocationPermissionState.PRECISE_GRANTED &&
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+            else -> null
+        }
+        if (provider == null) {
+            emitProviderUnavailableIfNoFix()
+            return
+        }
+        runCatching {
+            LocationManagerCompat.getCurrentLocation(
+                lm,
+                provider,
+                null as CancellationSignal?,
+                ContextCompat.getMainExecutor(appContext),
+            ) { location ->
+                if (location != null) {
+                    processCandidateLocation(location, permState)
+                } else {
+                    emitProviderUnavailableIfNoFix()
+                }
+            }
+        }.onFailure {
+            emitProviderUnavailableIfNoFix()
+        }
+    }
+
+    private fun emitProviderUnavailableIfNoFix() {
+        _locationState.update { state ->
+            if (state.currentLocation == null) {
                 state.copy(
-                    availabilityState = LocationAvailabilityState.PROVIDER_ERROR,
-                    errorMessage = "Location provider unavailable.",
+                    availabilityState = if (!servicesEnabledChecker()) {
+                        LocationAvailabilityState.SERVICES_DISABLED
+                    } else {
+                        LocationAvailabilityState.PROVIDER_ERROR
+                    },
+                    errorMessage = "Unable to obtain a fresh location fix.",
                 )
+            } else {
+                state
             }
         }
     }
@@ -334,10 +415,21 @@ class FusedLiveLocationRepository(
             location.isFromMockProvider
         }
         val nowMs = clock.millis()
+        val elapsedAgeMs = if (location.elapsedRealtimeNanos > 0L) {
+            ((SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L)
+                .coerceAtLeast(0L)
+        } else {
+            null
+        }
+        val effectiveTimestampMs = when {
+            elapsedAgeMs != null -> nowMs - elapsedAgeMs
+            location.time > 0L -> location.time
+            else -> nowMs
+        }
         val candidate = LocationFix(
             point = GeoPoint(location.latitude, location.longitude),
             accuracyMeters = if (location.hasAccuracy() && location.accuracy > 0f) location.accuracy else 25f,
-            timestampMillis = if (location.time > 0L) location.time else nowMs,
+            timestampMillis = effectiveTimestampMs,
             precision = precision,
             isMock = isMock,
         )

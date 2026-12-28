@@ -25,6 +25,7 @@ class OfflineTaskRepository(
     private val taskDao: TaskDao,
     private val taskOccurrenceDao: TaskOccurrenceDao? = null,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val onBeforeDeleteTask: (suspend (Long) -> Unit)? = null,
 ) : TaskRepository {
 
     override fun observeAllTasks(): Flow<List<Task>> =
@@ -208,6 +209,8 @@ class OfflineTaskRepository(
         return taskDao.updateTask(updated.toEntity()) > 0
     }
 
-    override suspend fun deleteTask(id: Long): Boolean =
-        taskDao.deleteTaskById(id) > 0
+    override suspend fun deleteTask(id: Long): Boolean {
+        onBeforeDeleteTask?.invoke(id)
+        return taskDao.deleteTaskById(id) > 0
+    }
 }

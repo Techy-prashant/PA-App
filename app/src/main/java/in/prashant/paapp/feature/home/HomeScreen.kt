@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
+import `in`.prashant.paapp.core.data.model.Reminder
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -72,6 +74,11 @@ fun HomeScreen(
     onSetMapAutoFollow: (Boolean) -> Unit = {},
     onRecalibrateHomeReference: () -> Unit = {},
     onResetHomeReference: () -> Unit = {},
+    onToggleReminderCompleted: (Reminder) -> Unit = {},
+    onReminderClick: (Reminder) -> Unit = {},
+    onAlarmClick: (FocusAlarm) -> Unit = {},
+    onSnoozeAlarm: (Long) -> Unit = {},
+    onDismissAlarm: (Long) -> Unit = {},
 ) {
     var showProfileSettings by rememberSaveable { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -186,6 +193,14 @@ fun HomeScreen(
                     onTaskClick = onTaskClick,
                     onOpenPlanner = onNavigateToPlanner,
                     onQuickAddTask = onQuickAddTask,
+                    nextReminder = uiState.nextUpcomingReminder,
+                    nextAlarm = uiState.nextUpcomingAlarm,
+                    ringingAlarm = uiState.ringingAlarm,
+                    onToggleReminderComplete = onToggleReminderCompleted,
+                    onReminderClick = onReminderClick,
+                    onAlarmClick = onAlarmClick,
+                    onSnoozeAlarm = onSnoozeAlarm,
+                    onDismissAlarm = onDismissAlarm,
                 )
             }
         }

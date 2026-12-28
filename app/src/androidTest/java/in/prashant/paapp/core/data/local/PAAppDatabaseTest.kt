@@ -7,7 +7,10 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import `in`.prashant.paapp.core.data.model.OccurrenceStatus
+import `in`.prashant.paapp.core.data.model.ReminderSchedulingMode
 import `in`.prashant.paapp.core.data.model.RepeatType
+import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -99,9 +102,9 @@ class PAAppDatabaseTest {
         }
         v1Helper.writableDatabase.close()
 
-        // Opening with Room executes MIGRATION_1_2 and Room's generated v2 schema validator
+        // Opening with Room executes MIGRATION_1_2 + MIGRATION_2_3 and Room's generated v3 schema validator
         val migratedDb = Room.databaseBuilder(context, PAAppDatabase::class.java, dbName)
-            .addMigrations(PAAppDatabase.MIGRATION_1_2)
+            .addMigrations(PAAppDatabase.MIGRATION_1_2, PAAppDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         try {
@@ -118,7 +121,7 @@ class PAAppDatabaseTest {
             assertTrue(legacy!!.isCompleted)
             assertEquals(RepeatType.NONE, legacy.repeatType)
 
-            // Verify new v2 recurring & occurrence tables function cleanly post-migration
+            // Verify new v2/v3 recurring, reminder, and focus alarm tables function cleanly post-migration
             val recurringId = migratedRepo.createRecurringTask(
                 title = "Post-migration series",
                 startDate = LocalDate.of(2026, 12, 28),
@@ -132,10 +135,123 @@ class PAAppDatabaseTest {
                     OccurrenceStatus.COMPLETED,
                 ),
             )
+
+            val remRepo = OfflineReminderRepository(migratedDb.reminderDao())
+            val remId = remRepo.createReminder(
+                title = "Task reminder",
+                scheduledDate = LocalDate.of(2026, 12, 28),
+                scheduledTime = LocalTime.of(11, 0),
+                linkedTaskId = 1L,
+                schedulingMode = ReminderSchedulingMode.EXACT_PREFERRED,
+            )
+            assertNotNull(remRepo.getReminder(remId))
+
+            val alarmRepo = OfflineFocusAlarmRepository(migratedDb.focusAlarmDao())
+            val alarmId = alarmRepo.createAlarm(
+                label = "Post-migration alarm",
+                hour = 7,
+                minute = 30,
+                repeatWeekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY),
+            )
+            assertNotNull(alarmRepo.getAlarm(alarmId))
         } finally {
             migratedDb.close()
             context.deleteDatabase(dbName)
         }
+    }
+
+    @Test
+    fun migration2To3_preservesRecurringTasksAndOccurrencesAndAddsRemindersAndAlarms() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_test_v2_v3.db"
+        context.deleteDatabase(dbName)
+
+        val v2Helper = object : SQLiteOpenHelper(context, dbName, null, 2) {
+            override fun onCreate(db: SQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS tasks (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        title TEXT NOT NULL,
+                        description TEXT,
+                        scheduled_date TEXT NOT NULL,
+                        scheduled_time INTEGER,
+                        is_completed INTEGER NOT NULL,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL,
+                        repeat_type TEXT NOT NULL DEFAULT 'NONE',
+                        recurrence_weekdays INTEGER NOT NULL DEFAULT 0,
+                        recurrence_start_date TEXT,
+                        recurrence_end_date TEXT
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tasks_scheduled_date_scheduled_time ON tasks(scheduled_date, scheduled_time)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tasks_is_completed ON tasks(is_completed)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS task_occurrences (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        task_id INTEGER NOT NULL,
+                        original_date TEXT NOT NULL,
+                        status TEXT NOT NULL DEFAULT 'PENDING',
+                        rescheduled_date TEXT,
+                        rescheduled_time INTEGER,
+                        updated_at INTEGER NOT NULL,
+                        FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_task_occurrences_task_id_original_date ON task_occurrences(task_id, original_date)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_task_occurrences_rescheduled_date ON task_occurrences(rescheduled_date)")
+                db.execSQL(
+                    """
+                    INSERT INTO tasks (id, title, description, scheduled_date, scheduled_time, is_completed, created_at, updated_at, repeat_type, recurrence_weekdays, recurrence_start_date, recurrence_end_date)
+                    VALUES (5, 'Legacy v2 recurring', NULL, '2026-12-28', 28800, 0, 1000, 1000, 'WEEKLY', 1, '2026-12-28', NULL)
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO task_occurrences (id, task_id, original_date, status, rescheduled_date, rescheduled_time, updated_at)
+                    VALUES (9, 5, '2026-12-28', 'COMPLETED', NULL, NULL, 2000)
+                    """.trimIndent(),
+                )
+            }
+
+            override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        v2Helper.writableDatabase.close()
+
+        val migratedDb = Room.databaseBuilder(context, PAAppDatabase::class.java, dbName)
+            .addMigrations(PAAppDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val task = migratedDb.taskDao().getTaskById(5L)
+            assertNotNull(task)
+            assertEquals("Legacy v2 recurring", task?.title)
+            val occurrences = migratedDb.taskOccurrenceDao().observeAllOccurrences().first()
+            assertEquals(1, occurrences.size)
+            assertEquals(OccurrenceStatus.COMPLETED, occurrences.first().status)
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun remindersCascadeDeleteWhenLinkedTaskDeleted() = runTest {
+        val taskId = repository.createTask(title = "Dentist checkup", scheduledDate = LocalDate.of(2026, 12, 29))
+        val remRepo = OfflineReminderRepository(database.reminderDao(), clock = mutableClock)
+        val remId = remRepo.createReminder(
+            title = "Bring dental card",
+            scheduledDate = LocalDate.of(2026, 12, 29),
+            scheduledTime = LocalTime.of(8, 30),
+            linkedTaskId = taskId,
+        )
+        assertNotNull(remRepo.getReminder(remId))
+        repository.deleteTask(taskId)
+        assertNull(remRepo.getReminder(remId))
     }
 
     @Test

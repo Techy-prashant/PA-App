@@ -78,49 +78,39 @@ The approved visual direction is warm, playful and minimal, with Warm Cream (`#F
 
 ## 5. Persistence and offline-first behaviour
 
-Current local-first persistence baseline (Phase 04):
+Current local-first persistence baseline (Phase 05):
 
-- **Room (`2.8.5` via KSP `2.3.16`):** `PAAppDatabase` (`version = 2`, `exportSchema = true` in `app/schemas/`, explicit `MIGRATION_1_2` with no destructive fallback).
+- **Room (`2.8.5` via KSP `2.3.16`):** `PAAppDatabase` (`version = 3`, `exportSchema = true` in `app/schemas/`, explicit `MIGRATION_1_2` and `MIGRATION_2_3`, zero destructive fallback).
   - `TaskEntity` (`tasks`): one-time tasks and `WEEKLY` recurring series definitions (`repeat_type`, `recurrence_weekdays` bitmask, `recurrence_start_date`, `recurrence_end_date`).
   - `TaskOccurrenceEntity` (`task_occurrences`, FK `ON DELETE CASCADE`, `UNIQUE(task_id, original_date)`): stores only per-occurrence state overrides (`PENDING`, `COMPLETED`, `SKIPPED`), `rescheduled_date`, and `rescheduled_time`.
   - `RecurrenceEngine` expands series rules dynamically across date ranges in chronological order (timed tasks ascending first, then untimed).
-- **DataStore Preferences (`1.3.0`):** `DataStoreUserPreferencesRepository` (`pa_app_preferences`) and `DataStoreUserProfileRepository` (`pa_app_profile`) persisting theme and local personalisation profile.
+  - `ReminderEntity` (`reminders`, optional FK to `tasks` with `ON DELETE SET NULL`): standalone or task-linked scheduled reminders with status (`SCHEDULED`, `COMPLETED`, `DISMISSED`), exactness flag (`is_exact_preferred`), and updated timestamp.
+  - `FocusAlarmEntity` (`focus_alarms`): dedicated alarms (`hour`, `minute`, `repeat_weekdays_mask`, `is_enabled`, `snooze_minutes`, `snoozed_until_epoch_millis`, `sound_enabled`, `vibration_enabled`).
+- **DataStore Preferences (`1.3.0`):** `DataStoreUserPreferencesRepository` (`pa_app_preferences` — theme, notification/alarm settings, `notification_rationale_dismissed`, saved Home reference coordinates) and `DataStoreUserProfileRepository` (`pa_app_profile`) persisting theme and local personalisation profile.
 - No account or cloud backend required.
 
 Future entities (only added in their respective scoped phases):
 
-- `Task`
-- `RecurrenceRule`
-- `TaskOccurrence` or equivalent occurrence state
-- `Reminder`
-- `Alarm`
 - `ActivitySession`
 - `RoutePoint`
 - `DailyActivitySummary`
 - `Folder` only if user-defined folders are approved
-- `UserPreferences`
 
 Do not store every sensor reading indefinitely. Store aggregates and only the route points required for user-recorded sessions.
 
 Use database migrations for schema changes. Never destroy user data to simplify a migration.
 
-## 6. Scheduling and alarms
+## 6. Scheduling and alarms (Phase 05)
 
-Potential Android components:
-
-- AlarmManager for time-critical scheduled alarms where policy and permission allow.
-- WorkManager for deferrable background work such as summary preparation and cleanup.
-- Notification channels separated by reminders, alarms and daily summary.
-- Boot receiver to restore scheduled alarms after restart, subject to platform rules.
-- PendingIntent identity must be deterministic to prevent duplicate schedules.
-
-Important:
-- Exact alarm access is restricted and must be requested only for a justified core use case.
-- Full-screen intent access is restricted by Android version, app category and user/system settings.
-- Android may defer or restrict background work.
-- Do not use WorkManager as a substitute for a precise alarm.
-- Handle time-zone changes, clock changes, daylight-saving changes and recurrence recalculation.
-- Keep alarm scheduling logic isolated and unit tested.
+- **Reminders (`AndroidReminderAlarmScheduler`, `ReminderWorker`, `ReminderReceiver`):**
+  - Uses WorkManager (`androidx.work:work-runtime-ktx:2.12.0`) `OneTimeWorkRequest` (unique work per reminder ID) for deferrable / standard gentle reminders.
+  - Uses `AlarmManager.setExactAndAllowWhileIdle` only when the user enables exact reminder timing AND `AlarmManagerCompat.canScheduleExactAlarms(...)` is granted; otherwise transparently falls back to WorkManager / `setAndAllowWhileIdle` (`Reminder.usesApproximateTiming()` / `"May shift slightly"` UI badge).
+- **Focus alarms (`FocusAlarmReceiver`, `FocusAlarmRingingService`, `FocusAlarmRingingActivity`):**
+  - Uses `AlarmManager.setAlarmClock` when exact alarms are permitted, falling back transparently to `setAndAllowWhileIdle` if revoked on Android 12+.
+  - Dedicated ringing experience via foreground `FocusAlarmRingingService` (media/alarm ringtone + vibration respecting user toggles) and lockscreen-friendly `FocusAlarmRingingActivity` supporting Snooze and Dismiss actions.
+- **Deterministic PendingIntent identities (`PendingIntentIds`):** Stable non-colliding `requestCode` namespaces (`1_000_000 + id` for reminders, `2_000_000 + id` for alarms, `3_000_000 + id` for snooze/dismiss actions) ensure editing, disabling, deleting, or reboot restoration cancels obsolete alarms cleanly without duplicates.
+- **System restoration (`SystemRescheduleReceiver`):** Reconciles all scheduled reminders and enabled alarms on `BOOT_COMPLETED`, `TIMEZONE_CHANGED`, `TIME_SET`, `MY_PACKAGE_REPLACED`, and `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED`, as well as on app startup (`PAApp.onCreate`).
+- **Time-zone & DST handling:** `FocusAlarmScheduleCalculator` converts stored `(hour, minute)` wall-clock schedules against `ZoneId.systemDefault()`, choosing the next future local `ZonedDateTime` (including post-DST shifts) cleanly; `ReminderScheduleCalculator` stores `Instant` timestamps evaluated against current `Clock`.
 
 ## 7. Camera / smile challenge
 
@@ -161,22 +151,21 @@ Calories:
 - Only calculate when required inputs and a defensible method are available.
 - Make optional rather than blocking activity tracking.
 
-## 9. Maps & Live Location-Centred Home Map (Phase 04)
+## 9. Maps & Live Location-Centred Home Map (Phase 04–05)
 
 - **Mapping engine:** MapLibre Native Android SDK (`org.maplibre.gl:android-sdk-opengl:13.8.1`, BSD-2) rendered in `textureMode(true)` inside `LocalTravelMapCard`.
-- **Tile source & attribution:** Configurable OpenStreetMap-compatible vector tiles via `MapTileSourceConfig` (defaulting to OpenFreeMap `https://tiles.openfreemap.org/planet`, OpenMapTiles schema, zero API keys). Visible map attribution (`© OpenFreeMap · OpenStreetMap`) is displayed inside the map card alongside offline/tile-failure recovery (`Offline · Retry`).
+- **Tile source & attribution:** Configurable OpenStreetMap-compatible vector tiles via `MapTileSourceConfig` (defaulting to OpenFreeMap `https://tiles.openfreemap.org/planet`, OpenMapTiles schema, zero API keys). Optional OpenFreeMap branding was removed in Phase 05 in accordance with OpenFreeMap's license statement while keeping a clearly visible clickable attribution pill (`© OpenMapTiles · © OpenStreetMap contributors` linking to `https://www.openstreetmap.org/copyright`) inside `LocalTravelMapCard`, alongside offline/tile-failure recovery (`Offline · Retry`).
 - **Custom visual style (`PAAppMapStyle`):** Warm cream `#F8F5EC` ground in Light mode and deep slate-teal `#122826` in Dark mode, with muted parks/meadows/water/flat building footprints, clean rounded road hierarchies, and zero POI icons, traffic, transit overlays, 3D extrusions, or excessive labels.
-- **Foreground location tracking (`FusedLiveLocationRepository`):** Backed by `com.google.android.gms:play-services-location:21.4.0` (`getCurrentLocation()` initial fresh fix + foreground-only `requestLocationUpdates()` active between `ON_RESUME` and `ON_STOP`). No background location permission, no wake-locks, and raw coordinates are never logged or uploaded.
+- **Foreground location tracking & MapView lifecycle (`FusedLiveLocationRepository`, `LocalTravelMapCard`):** Backed by `com.google.android.gms:play-services-location:21.4.0` (`getCurrentLocation()` initial fresh fix with balanced-power & `LocationManagerCompat` fallbacks, plus foreground `requestLocationUpdates()` active between `ON_RESUME` and `ON_STOP`). `MapView` invokes `onCreate(null)` and syncs immediately with the current Lifecycle state on mount so live rendering recovers cleanly post-resume. Fix age uses `SystemClock.elapsedRealtimeNanos()` and initial indoor tolerance is `350f` m. No background location permission, no wake-locks, and raw coordinates are never logged or uploaded. Physical-device outdoor GNSS behaviour remains unverified until tested on hardware (`Medium_Phone_API_37.0` emulator used during Phase 05).
 - **Local reference point & adaptive zoom (`AdaptiveMapZoomCalculator`, `LocationFixFilter`):** The first valid location fix persists locally in `UserPreferencesRepository` DataStore (`home_ref_lat`, `home_ref_lon`, resettable/recalibratable from Settings). Camera target always stays centered on the latest valid `currentLocation` (when auto-follow is active, with manual pan revealing a `Recenter` control), while zoom smoothly interpolates from distance between saved home reference and current position (`17.5` stationary -> `16.5` at 500 m -> `15.5` at 1 km -> `14.0` at 3 km -> `13.5` at 5 km -> `12.5` at 10 km -> `11.5` at 20 km -> clamped `[6.0, 17.5]`, and capped at `14.2` for approximate fixes). `LocationFixFilter` rejects invalid coordinates, stale fixes, poor accuracy, implausible unconfirmed spikes, and micro-jitter.
 
-## 10. Notifications and daily summary
+## 10. Notifications and daily summary (Phase 05)
 
-- Use notification channels.
-- Ask for notification permission at a relevant moment.
-- Make each notification category configurable.
-- Schedule at most one daily activity summary notification.
-- Avoid duplicate daily summaries after reboot or app update.
-- Explain that exact midnight delivery cannot be guaranteed on every Android device.
+- **Notification channels (`PAAppNotificationManager`):**
+  - `reminders` (`NotificationManager.IMPORTANCE_HIGH`): gentle or exact scheduled reminder notifications with **Done**, **Dismiss**, and deep-link tap (`PAAppActions.EXTRA_DESTINATION = "planner"`).
+  - `focus_alarms` (`NotificationManager.IMPORTANCE_HIGH` with `USAGE_ALARM` audio attributes): full-screen intent / high-priority alarm alerts backed by `FocusAlarmRingingService`, supporting **Snooze** and **Dismiss** actions.
+- **Android 13+ notification permission:** Requested contextually when creating/saving notifications or from Settings, persisting a rationale-dismissal flag (`notification_rationale_dismissed`) in DataStore so denied permissions never crash or trigger repetitive nagging. Notifications are skipped cleanly when disabled in OS or app preferences.
+- **Future daily summary:** At most one daily activity summary notification (scheduled in Activity phase, respecting platform background constraints).
 
 ## 11. MCP / external assistant integration
 

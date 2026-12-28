@@ -5,23 +5,47 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.data.DayChipItem
 import `in`.prashant.paapp.core.data.FoundationShellRepository
+import `in`.prashant.paapp.core.data.model.FocusAlarm
+import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.OccurrenceStatus
 import `in`.prashant.paapp.core.data.model.RecurrenceEngine
+import `in`.prashant.paapp.core.data.model.Reminder
+import `in`.prashant.paapp.core.data.model.ReminderScheduleCalculator
+import `in`.prashant.paapp.core.data.model.ResolvedSchedulePrecision
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
+import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
+import `in`.prashant.paapp.core.scheduling.NoOpReminderAlarmScheduler
+import `in`.prashant.paapp.core.scheduling.ReminderAlarmScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.time.format.TextStyle
 import java.util.Locale
+
+data class ReminderUiItem(
+    val reminder: Reminder,
+    val linkedTaskTitle: String?,
+    val precision: ResolvedSchedulePrecision,
+    val isPastDue: Boolean,
+)
+
+data class FocusAlarmUiItem(
+    val alarm: FocusAlarm,
+    val nextOccurrenceLabel: String,
+    val exactAlarmsAllowed: Boolean,
+)
 
 sealed interface PlannerFilter {
     data object All : PlannerFilter
@@ -42,6 +66,11 @@ data class PlannerUiState(
     val filteredUntimedTasks: List<ScheduledTaskItem> = emptyList(),
     val filteredCompletedTasks: List<ScheduledTaskItem> = emptyList(),
     val filteredSkippedTasks: List<ScheduledTaskItem> = emptyList(),
+    val activeReminders: List<ReminderUiItem> = emptyList(),
+    val completedReminders: List<ReminderUiItem> = emptyList(),
+    val filteredReminders: List<ReminderUiItem> = emptyList(),
+    val focusAlarms: List<FocusAlarmUiItem> = emptyList(),
+    val filteredFocusAlarms: List<FocusAlarmUiItem> = emptyList(),
     val totalTaskCount: Int = 0,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
@@ -54,11 +83,16 @@ data class PlannerUiState(
             PlannerFilter.All -> todayTasks.isNotEmpty() ||
                 upcomingTasks.isNotEmpty() ||
                 completedTasks.isNotEmpty() ||
-                skippedTasks.isNotEmpty()
+                skippedTasks.isNotEmpty() ||
+                activeReminders.isNotEmpty() ||
+                completedReminders.isNotEmpty() ||
+                focusAlarms.isNotEmpty()
             is PlannerFilter.ByDate -> filteredTimedTasks.isNotEmpty() ||
                 filteredUntimedTasks.isNotEmpty() ||
                 filteredCompletedTasks.isNotEmpty() ||
-                filteredSkippedTasks.isNotEmpty()
+                filteredSkippedTasks.isNotEmpty() ||
+                filteredReminders.isNotEmpty() ||
+                filteredFocusAlarms.isNotEmpty()
         }
 }
 
@@ -66,6 +100,9 @@ class PlannerViewModel(
     private val taskRepository: TaskRepository,
     shellRepository: FoundationShellRepository,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val reminderRepository: ReminderRepository? = null,
+    private val focusAlarmRepository: FocusAlarmRepository? = null,
+    private val scheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler,
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
@@ -73,15 +110,55 @@ class PlannerViewModel(
     private val filterFlow = MutableStateFlow<PlannerFilter>(PlannerFilter.All)
     private val weekOffsetFlow = MutableStateFlow(0L)
 
-    val uiState: StateFlow<PlannerUiState> = combine(
+    private val taskTupleFlow = combine(
         taskRepository.observeAllTasks(),
         taskRepository.observeAllOccurrences(),
+    ) { tasks, occurrences -> tasks to occurrences }
+
+    private val alertsTupleFlow = combine(
+        reminderRepository?.observeAllReminders() ?: flowOf(emptyList()),
+        focusAlarmRepository?.observeAllAlarms() ?: flowOf(emptyList()),
+    ) { reminders, alarms -> reminders to alarms }
+
+    val uiState: StateFlow<PlannerUiState> = combine(
+        taskTupleFlow,
+        alertsTupleFlow,
         filterFlow,
         weekOffsetFlow,
-    ) { allTasks, allOccurrences, filter, weekOffset ->
+    ) { (allTasks, allOccurrences), (allReminders, allAlarms), filter, weekOffset ->
         val currentDate = LocalDate.now(clock)
         val currentTime = LocalTime.now(clock)
+        val nowZoned = ZonedDateTime.now(clock)
+        val nowMillis = clock.millis()
+        val exactAllowed = scheduler.canScheduleExactAlarms()
+        val taskTitlesById = allTasks.associate { it.id to it.title }
         val weekDays = buildWeekStrip(currentDate, weekOffset)
+
+        val reminderUiItems = allReminders.map { rem ->
+            ReminderUiItem(
+                reminder = rem,
+                linkedTaskTitle = rem.linkedTaskId?.let { id -> taskTitlesById[id] },
+                precision = ReminderScheduleCalculator.resolvePrecision(
+                    reminder = rem,
+                    exactAlarmsAllowed = exactAllowed,
+                    nowMillis = nowMillis,
+                    zoneId = clock.zone,
+                ),
+                isPastDue = ReminderScheduleCalculator.isPastDue(rem, nowMillis, clock.zone),
+            )
+        }
+        val activeReminders = reminderUiItems.filter { !it.reminder.isCompleted }
+        val completedReminders = reminderUiItems
+            .filter { it.reminder.isCompleted }
+            .sortedByDescending { it.reminder.updatedAt }
+
+        val alarmUiItems = allAlarms.map { alarm ->
+            FocusAlarmUiItem(
+                alarm = alarm,
+                nextOccurrenceLabel = FocusAlarmScheduleCalculator.formatNextOccurrence(alarm, nowZoned),
+                exactAlarmsAllowed = exactAllowed,
+            )
+        }
 
         when (filter) {
             PlannerFilter.All -> {
@@ -113,6 +190,9 @@ class PlannerViewModel(
                     upcomingTasks = upcoming,
                     completedTasks = completed,
                     skippedTasks = skipped,
+                    activeReminders = activeReminders,
+                    completedReminders = completedReminders,
+                    focusAlarms = alarmUiItems,
                     totalTaskCount = active.size + completed.size,
                     isLoading = false,
                     errorMessage = null,
@@ -127,6 +207,12 @@ class PlannerViewModel(
                     rangeEnd = filter.date,
                 )
                 val active = dateItems.filter { it.isActivePending }
+                val dateReminders = reminderUiItems.filter { it.reminder.scheduledDate == filter.date }
+                val dateAlarms = alarmUiItems.filter { item ->
+                    val nextDate = FocusAlarmScheduleCalculator.nextTriggerDateTime(item.alarm, nowZoned)?.toLocalDate()
+                    (item.alarm.isRepeating && filter.date.dayOfWeek in item.alarm.repeatWeekdays) ||
+                        nextDate == filter.date
+                }
                 PlannerUiState(
                     weekDays = weekDays,
                     weekOffset = weekOffset,
@@ -137,6 +223,8 @@ class PlannerViewModel(
                     filteredUntimedTasks = active.filter { it.effectiveTime == null },
                     filteredCompletedTasks = dateItems.filter { it.isCompleted },
                     filteredSkippedTasks = dateItems.filter { it.isSkipped },
+                    filteredReminders = dateReminders,
+                    filteredFocusAlarms = dateAlarms,
                     totalTaskCount = dateItems.size,
                     isLoading = false,
                     errorMessage = null,
@@ -257,6 +345,45 @@ class PlannerViewModel(
         }
     }
 
+    fun toggleReminderCompleted(reminder: Reminder) {
+        val repo = reminderRepository ?: return
+        viewModelScope.launch {
+            runCatching {
+                repo.setReminderCompleted(
+                    reminderId = reminder.id,
+                    completed = !reminder.isCompleted,
+                )
+            }
+        }
+    }
+
+    fun toggleAlarmEnabled(alarm: FocusAlarm, enabled: Boolean) {
+        val repo = focusAlarmRepository ?: return
+        viewModelScope.launch {
+            runCatching {
+                repo.setAlarmEnabled(alarmId = alarm.id, enabled = enabled)
+            }
+        }
+    }
+
+    fun snoozeAlarm(alarmId: Long) {
+        val repo = focusAlarmRepository ?: return
+        viewModelScope.launch {
+            runCatching {
+                repo.snoozeAlarm(alarmId)
+            }
+        }
+    }
+
+    fun dismissAlarm(alarmId: Long) {
+        val repo = focusAlarmRepository ?: return
+        viewModelScope.launch {
+            runCatching {
+                repo.dismissAlarm(alarmId)
+            }
+        }
+    }
+
     private fun buildWeekStrip(referenceToday: LocalDate, weekOffset: Long): List<DayChipItem> {
         val monday = referenceToday.with(DayOfWeek.MONDAY).plusWeeks(weekOffset)
         return (0L..6L).map { offset ->
@@ -274,10 +401,19 @@ class PlannerViewModel(
         fun provideFactory(
             taskRepository: TaskRepository,
             shellRepository: FoundationShellRepository,
+            reminderRepository: ReminderRepository,
+            focusAlarmRepository: FocusAlarmRepository,
+            scheduler: ReminderAlarmScheduler,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return PlannerViewModel(taskRepository, shellRepository) as T
+                return PlannerViewModel(
+                    taskRepository = taskRepository,
+                    shellRepository = shellRepository,
+                    reminderRepository = reminderRepository,
+                    focusAlarmRepository = focusAlarmRepository,
+                    scheduler = scheduler,
+                ) as T
             }
         }
     }

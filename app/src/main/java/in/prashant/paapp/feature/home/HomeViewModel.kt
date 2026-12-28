@@ -6,32 +6,44 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.model.DailyGoalType
+import `in`.prashant.paapp.core.data.model.FocusAlarm
+import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.LiveLocationState
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.OccurrenceStatus
 import `in`.prashant.paapp.core.data.model.PersonalGoal
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import `in`.prashant.paapp.core.data.model.RecurrenceEngine
+import `in`.prashant.paapp.core.data.model.Reminder
+import `in`.prashant.paapp.core.data.model.ReminderScheduleCalculator
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.data.model.TodayTravelSnapshot
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.profile.PersonalisationDefaults
 import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
+import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.location.LiveLocationRepository
 import `in`.prashant.paapp.core.location.NoOpLiveLocationRepository
 import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
+import `in`.prashant.paapp.core.scheduling.NoOpReminderAlarmScheduler
+import `in`.prashant.paapp.core.scheduling.ReminderAlarmScheduler
+import `in`.prashant.paapp.feature.planner.FocusAlarmUiItem
+import `in`.prashant.paapp.feature.planner.ReminderUiItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -59,6 +71,9 @@ data class HomeUiState(
     val nextUpcomingTask: ScheduledTaskItem? = null,
     val upcomingTasks: List<ScheduledTaskItem> = emptyList(),
     val remainingUpcomingCount: Int = 0,
+    val nextUpcomingReminder: ReminderUiItem? = null,
+    val nextUpcomingAlarm: FocusAlarmUiItem? = null,
+    val ringingAlarm: FocusAlarm? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
 ) {
@@ -72,6 +87,9 @@ class HomeViewModel(
     shellRepository: FoundationShellRepository,
     private val liveLocationRepository: LiveLocationRepository = NoOpLiveLocationRepository(),
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val reminderRepository: ReminderRepository? = null,
+    private val focusAlarmRepository: FocusAlarmRepository? = null,
+    private val scheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler,
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
@@ -80,15 +98,32 @@ class HomeViewModel(
 
     private val activityPermissionState = MutableStateFlow(false)
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val coreDataFlow = combine(
         taskRepository.observeAllTasks(),
         taskRepository.observeAllOccurrences(),
+        reminderRepository?.observeAllReminders() ?: flowOf(emptyList()),
+        focusAlarmRepository?.observeAllAlarms() ?: flowOf(emptyList()),
+    ) { allTasks, allOccurrences, allReminders, allAlarms ->
+        HomeScheduleData(allTasks, allOccurrences, allReminders, allAlarms)
+    }
+
+    val uiState: StateFlow<HomeUiState> = combine(
+        coreDataFlow,
         userProfileRepository.userProfile,
         liveLocationRepository.locationState,
         activityPermissionState,
-    ) { allTasks, allOccurrences, profile, liveLocation, hasActivityPerm ->
+    ) { scheduleData, profile, liveLocation, hasActivityPerm ->
+        val allTasks = scheduleData.tasks
+        val allOccurrences = scheduleData.occurrences
+        val allReminders = scheduleData.reminders
+        val allAlarms = scheduleData.alarms
+
         val currentDate = LocalDate.now(clock)
         val currentTime = LocalTime.now(clock)
+        val nowZoned = ZonedDateTime.now(clock)
+        val nowMillis = clock.millis()
+        val exactAllowed = scheduler.canScheduleExactAlarms()
+        val taskTitlesById = allTasks.associate { it.id to it.title }
 
         val expanded = RecurrenceEngine.buildPlannerItems(
             tasks = allTasks,
@@ -115,6 +150,39 @@ class HomeViewModel(
         val nextTask = allUpcoming.firstOrNull()
         val previewTasks = allUpcoming.take(4)
         val remainingAfterNext = (allUpcoming.size - if (nextTask != null) 1 else 0).coerceAtLeast(0)
+
+        val nextReminder = allReminders
+            .filter { !it.isCompleted }
+            .firstOrNull()
+            ?.let { rem ->
+                ReminderUiItem(
+                    reminder = rem,
+                    linkedTaskTitle = rem.linkedTaskId?.let { id -> taskTitlesById[id] },
+                    precision = ReminderScheduleCalculator.resolvePrecision(
+                        reminder = rem,
+                        exactAlarmsAllowed = exactAllowed,
+                        nowMillis = nowMillis,
+                        zoneId = clock.zone,
+                    ),
+                    isPastDue = ReminderScheduleCalculator.isPastDue(rem, nowMillis, clock.zone),
+                )
+            }
+
+        val ringingAlarm = allAlarms.firstOrNull { it.isRinging }
+        val nextAlarm = allAlarms
+            .filter { it.isEnabled && !it.isRinging }
+            .mapNotNull { alarm ->
+                val nextTrigger = FocusAlarmScheduleCalculator.nextTriggerDateTime(alarm, nowZoned)
+                nextTrigger?.let { alarm to it }
+            }
+            .minByOrNull { it.second }
+            ?.let { (alarm, _) ->
+                FocusAlarmUiItem(
+                    alarm = alarm,
+                    nextOccurrenceLabel = FocusAlarmScheduleCalculator.formatNextOccurrence(alarm, nowZoned),
+                    exactAlarmsAllowed = exactAllowed,
+                )
+            }
 
         val travelSnapshot = TodayTravelSnapshot(
             localAnchor = liveLocation.currentLocation?.point,
@@ -154,6 +222,9 @@ class HomeViewModel(
             nextUpcomingTask = nextTask,
             upcomingTasks = previewTasks,
             remainingUpcomingCount = remainingAfterNext,
+            nextUpcomingReminder = nextReminder,
+            nextUpcomingAlarm = nextAlarm,
+            ringingAlarm = ringingAlarm,
             isLoading = false,
             errorMessage = null,
         )
@@ -225,6 +296,29 @@ class HomeViewModel(
         }
     }
 
+    fun toggleReminderCompleted(reminder: Reminder) {
+        val repo = reminderRepository ?: return
+        viewModelScope.launch {
+            runCatching {
+                repo.setReminderCompleted(reminder.id, !reminder.isCompleted)
+            }
+        }
+    }
+
+    fun snoozeAlarm(alarmId: Long) {
+        val repo = focusAlarmRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.snoozeAlarm(alarmId) }
+        }
+    }
+
+    fun dismissAlarm(alarmId: Long) {
+        val repo = focusAlarmRepository ?: return
+        viewModelScope.launch {
+            runCatching { repo.dismissAlarm(alarmId) }
+        }
+    }
+
     fun updateProfile(profile: UserProfile) {
         viewModelScope.launch {
             userProfileRepository.saveProfile(profile)
@@ -240,12 +334,22 @@ class HomeViewModel(
         }
     }
 
+    private data class HomeScheduleData(
+        val tasks: List<`in`.prashant.paapp.core.data.model.Task>,
+        val occurrences: List<`in`.prashant.paapp.core.data.model.TaskOccurrence>,
+        val reminders: List<Reminder>,
+        val alarms: List<FocusAlarm>,
+    )
+
     companion object {
         fun provideFactory(
             taskRepository: TaskRepository,
             userProfileRepository: UserProfileRepository,
             shellRepository: FoundationShellRepository,
             liveLocationRepository: LiveLocationRepository,
+            reminderRepository: ReminderRepository,
+            focusAlarmRepository: FocusAlarmRepository,
+            scheduler: ReminderAlarmScheduler,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -254,6 +358,9 @@ class HomeViewModel(
                     userProfileRepository = userProfileRepository,
                     shellRepository = shellRepository,
                     liveLocationRepository = liveLocationRepository,
+                    reminderRepository = reminderRepository,
+                    focusAlarmRepository = focusAlarmRepository,
+                    scheduler = scheduler,
                 ) as T
             }
         }

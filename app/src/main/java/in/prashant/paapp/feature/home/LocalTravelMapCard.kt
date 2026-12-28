@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -126,6 +127,7 @@ fun LocalTravelMapCard(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val uriHandler = LocalUriHandler.current
     val dark = when (themeMode) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
@@ -335,13 +337,21 @@ fun LocalTravelMapCard(
                     if (hasRealFix) {
                         Surface(
                             shape = CircleShape,
-                            color = PAAppTheme.colors.cardSurface.copy(alpha = 0.84f),
+                            color = PAAppTheme.colors.cardSurface.copy(alpha = 0.88f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .semantics {
+                                    contentDescription = "OpenStreetMap copyright notice"
+                                }
+                                .clickable {
+                                    runCatching { uriHandler.openUri(tileSourceConfig.attributionUrl) }
+                                },
                         ) {
                             Text(
                                 text = tileSourceConfig.attributionText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = badgeInk.copy(alpha = 0.78f),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                color = badgeInk.copy(alpha = 0.84f),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                             )
                         }
                         if (tileLoadFailed) {
@@ -512,6 +522,15 @@ private fun LiveMapLibreSurface(
         }
         mapView.addOnDidFailLoadingMapListener(failListener)
         mapView.addOnDidFinishLoadingMapListener(finishListener)
+
+        mapView.onCreate(null)
+        val currentState = lifecycleOwner.lifecycle.currentState
+        if (currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            mapView.onStart()
+        }
+        if (currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            mapView.onResume()
+        }
 
         val observer = LifecycleEventObserver { _, event ->
             when (event) {

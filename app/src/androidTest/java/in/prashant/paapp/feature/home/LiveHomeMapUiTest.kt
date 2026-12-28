@@ -213,7 +213,13 @@ class LiveHomeMapUiTest {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Approx · 0.0 km").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("© OpenFreeMap · OpenStreetMap").assertIsDisplayed()
+        composeRule.onNodeWithText("© OpenMapTiles · © OpenStreetMap contributors").assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("OpenFreeMap", substring = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        composeRule.onNodeWithContentDescription("OpenStreetMap copyright notice").assertIsDisplayed()
         assertTrue(homeViewModel.uiState.value.liveLocationState.targetZoom <= 14.21)
 
         // Precise movement 5 km away adapts zoom out & keeps current position as camera target

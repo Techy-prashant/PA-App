@@ -34,12 +34,18 @@ import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesReposit
 import `in`.prashant.paapp.core.data.preferences.UserPreferencesRepository
 import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
+import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
+import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
 import `in`.prashant.paapp.core.location.LiveLocationRepository
 import `in`.prashant.paapp.core.location.NoOpLiveLocationRepository
+import `in`.prashant.paapp.core.scheduling.NoOpReminderAlarmScheduler
+import `in`.prashant.paapp.core.scheduling.ReminderAlarmScheduler
 import `in`.prashant.paapp.core.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,10 +96,15 @@ class PAAppShellNavigationTest {
             profileRepo.saveProfile(UserProfile(preferredName = "Prashant", onboardingCompleted = true))
         }
         val taskRepo = OfflineTaskRepository(database.taskDao(), database.taskOccurrenceDao())
+        val reminderRepo = OfflineReminderRepository(database.reminderDao())
+        val alarmRepo = OfflineFocusAlarmRepository(database.focusAlarmDao())
         val shellRepo = FoundationShellRepository()
 
         testContainer = object : AppContainer {
             override val taskRepository: TaskRepository = taskRepo
+            override val reminderRepository: ReminderRepository = reminderRepo
+            override val focusAlarmRepository: FocusAlarmRepository = alarmRepo
+            override val reminderAlarmScheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler
             override val userPreferencesRepository: UserPreferencesRepository = prefsRepo
             override val userProfileRepository: UserProfileRepository = profileRepo
             override val foundationShellRepository: FoundationShellRepository = shellRepo

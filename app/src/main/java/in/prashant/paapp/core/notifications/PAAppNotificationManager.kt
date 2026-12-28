@@ -1,0 +1,235 @@
+package `in`.prashant.paapp.core.notifications
+
+import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import `in`.prashant.paapp.MainActivity
+import `in`.prashant.paapp.R
+import `in`.prashant.paapp.core.data.model.FocusAlarm
+import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
+import `in`.prashant.paapp.core.data.model.PendingIntentIds
+import `in`.prashant.paapp.core.data.model.PlannerNotificationType
+import `in`.prashant.paapp.core.data.model.Reminder
+import `in`.prashant.paapp.core.data.model.UserProfile
+import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
+import `in`.prashant.paapp.core.permissions.RingtonePickerHelper
+import `in`.prashant.paapp.core.scheduling.FocusAlarmReceiver
+import `in`.prashant.paapp.core.scheduling.ReminderReceiver
+import `in`.prashant.paapp.feature.alarm.FocusAlarmRingingActivity
+
+object PAAppNotificationManager {
+
+    const val REMINDERS_CHANNEL_ID = "paapp_reminders"
+    const val FOCUS_ALARMS_CHANNEL_ID = "paapp_focus_alarms"
+
+    const val EXTRA_OPEN_DESTINATION = "paapp_open_destination"
+    const val EXTRA_REMINDER_ID = "paapp_reminder_id"
+    const val EXTRA_ALARM_ID = "paapp_alarm_id"
+    const val DESTINATION_PLANNER = "planner"
+
+    fun ensureChannels(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+
+        val remindersChannel = NotificationChannel(
+            REMINDERS_CHANNEL_ID,
+            "Gentle Reminders",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Scheduled task and standalone reminders"
+            enableVibration(true)
+        }
+
+        val alarmsChannel = NotificationChannel(
+            FOCUS_ALARMS_CHANNEL_ID,
+            "Focus Alarms",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Time-specific focus alarms with snooze and dismiss controls"
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+            enableVibration(true)
+            // Alarm playback is handled gently by FocusAlarmRingingService according to user prefs
+            setSound(null, null)
+        }
+
+        manager.createNotificationChannels(listOf(remindersChannel, alarmsChannel))
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showReminderNotification(
+        context: Context,
+        reminder: Reminder,
+        userProfile: UserProfile,
+    ) {
+        if (!PermissionStatusHelper.hasNotificationsPermission(context)) return
+        if (!userProfile.notificationsEnabled || !userProfile.plannerNotificationsEnabled) return
+        ensureChannels(context)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_DESTINATION, DESTINATION_PLANNER)
+            putExtra(EXTRA_REMINDER_ID, reminder.id)
+        }
+        val contentPi = PendingIntent.getActivity(
+            context,
+            PendingIntentIds.reminderTriggerRequestCode(reminder.id),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val completeIntent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_COMPLETE
+            data = Uri.parse("paapp://reminder/${reminder.id}/complete")
+            putExtra(EXTRA_REMINDER_ID, reminder.id)
+        }
+        val completePi = PendingIntent.getBroadcast(
+            context,
+            PendingIntentIds.reminderActionRequestCode(reminder.id, 1),
+            completeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val dismissIntent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_DISMISS
+            data = Uri.parse("paapp://reminder/${reminder.id}/dismiss")
+            putExtra(EXTRA_REMINDER_ID, reminder.id)
+        }
+        val dismissPi = PendingIntent.getBroadcast(
+            context,
+            PendingIntentIds.reminderActionRequestCode(reminder.id, 2),
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val isSilent = userProfile.plannerNotificationType == PlannerNotificationType.QUIET_BADGE ||
+            userProfile.plannerNotificationSoundUri == RingtonePickerHelper.SILENT_SENTINEL
+
+        val priority = when (userProfile.plannerNotificationType) {
+            PlannerNotificationType.PRIORITY_PING -> NotificationCompat.PRIORITY_HIGH
+            PlannerNotificationType.GENTLE_BANNER -> NotificationCompat.PRIORITY_DEFAULT
+            PlannerNotificationType.QUIET_BADGE -> NotificationCompat.PRIORITY_LOW
+        }
+
+        val timeFormatted = FocusAlarmScheduleCalculator.formatAlarmTime(
+            reminder.scheduledTime.hour,
+            reminder.scheduledTime.minute,
+        )
+        val contentText = reminder.description?.takeIf { it.isNotBlank() }
+            ?: "Scheduled for $timeFormatted"
+
+        val builder = NotificationCompat.Builder(context, REMINDERS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(reminder.title)
+            .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPriority(priority)
+            .setAutoCancel(true)
+            .setSilent(isSilent)
+            .setContentIntent(contentPi)
+            .addAction(0, "Mark done", completePi)
+            .addAction(0, "Dismiss", dismissPi)
+
+        if (!isSilent && !userProfile.plannerNotificationSoundUri.isNullOrBlank()) {
+            runCatching { Uri.parse(userProfile.plannerNotificationSoundUri) }.getOrNull()?.let { uri ->
+                builder.setSound(uri)
+            }
+        }
+
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(PendingIntentIds.reminderNotificationId(reminder.id), builder.build())
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showFocusAlarmNotification(
+        context: Context,
+        alarm: FocusAlarm,
+    ) {
+        if (!PermissionStatusHelper.hasNotificationsPermission(context)) return
+        ensureChannels(context)
+
+        val fullScreenIntent = Intent(context, FocusAlarmRingingActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data = Uri.parse("paapp://alarm/${alarm.id}/ringing")
+            putExtra(EXTRA_ALARM_ID, alarm.id)
+        }
+        val fullScreenPi = PendingIntent.getActivity(
+            context,
+            PendingIntentIds.alarmTriggerRequestCode(alarm.id),
+            fullScreenIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val snoozeIntent = Intent(context, FocusAlarmReceiver::class.java).apply {
+            action = FocusAlarmReceiver.ACTION_SNOOZE
+            data = Uri.parse("paapp://alarm/${alarm.id}/snooze")
+            putExtra(EXTRA_ALARM_ID, alarm.id)
+        }
+        val snoozePi = PendingIntent.getBroadcast(
+            context,
+            PendingIntentIds.alarmActionRequestCode(alarm.id, 1),
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val dismissIntent = Intent(context, FocusAlarmReceiver::class.java).apply {
+            action = FocusAlarmReceiver.ACTION_DISMISS
+            data = Uri.parse("paapp://alarm/${alarm.id}/dismiss")
+            putExtra(EXTRA_ALARM_ID, alarm.id)
+        }
+        val dismissPi = PendingIntent.getBroadcast(
+            context,
+            PendingIntentIds.alarmActionRequestCode(alarm.id, 2),
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val timeText = FocusAlarmScheduleCalculator.formatAlarmTime(alarm.hour, alarm.minute)
+        val builder = NotificationCompat.Builder(context, FOCUS_ALARMS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(alarm.label)
+            .setContentText("Focus alarm · $timeText")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(fullScreenPi)
+            .addAction(0, "Snooze ${alarm.snoozeDurationMinutes}m", snoozePi)
+            .addAction(0, "Dismiss", dismissPi)
+
+        val canFullScreen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
+                (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+                    ?.canUseFullScreenIntent() == true
+            }.getOrDefault(false)
+        } else {
+            true
+        }
+        if (canFullScreen) {
+            builder.setFullScreenIntent(fullScreenPi, true)
+        }
+
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(PendingIntentIds.alarmNotificationId(alarm.id), builder.build())
+        }
+    }
+
+    fun cancelReminderNotification(context: Context, reminderId: Long) {
+        NotificationManagerCompat.from(context).cancel(PendingIntentIds.reminderNotificationId(reminderId))
+    }
+
+    fun cancelAlarmNotification(context: Context, alarmId: Long) {
+        NotificationManagerCompat.from(context).cancel(PendingIntentIds.alarmNotificationId(alarmId))
+    }
+}

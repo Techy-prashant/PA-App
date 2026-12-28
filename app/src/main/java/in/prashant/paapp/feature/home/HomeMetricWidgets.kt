@@ -1,5 +1,6 @@
 package `in`.prashant.paapp.feature.home
 
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -29,8 +30,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,17 +50,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import `in`.prashant.paapp.core.common.TaskDateTimeUtils
 import `in`.prashant.paapp.core.data.model.DailyGoalType
+import `in`.prashant.paapp.core.data.model.FocusAlarm
+import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
+import `in`.prashant.paapp.core.data.model.Reminder
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.AnimatedProgressArc
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppMotion
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.tabularNumbers
+import `in`.prashant.paapp.feature.planner.FocusAlarmUiItem
+import `in`.prashant.paapp.feature.planner.ReminderUiItem
 import `in`.prashant.paapp.feature.planner.TaskRowCard
 import java.time.LocalDate
 import java.time.LocalTime
@@ -368,11 +381,71 @@ fun NextUpcomingTaskSection(
     onOpenPlanner: () -> Unit,
     onQuickAddTask: () -> Unit,
     modifier: Modifier = Modifier,
+    nextReminder: ReminderUiItem? = null,
+    nextAlarm: FocusAlarmUiItem? = null,
+    ringingAlarm: FocusAlarm? = null,
+    onToggleReminderComplete: (Reminder) -> Unit = {},
+    onReminderClick: (Reminder) -> Unit = {},
+    onAlarmClick: (FocusAlarm) -> Unit = {},
+    onSnoozeAlarm: (Long) -> Unit = {},
+    onDismissAlarm: (Long) -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
     ) {
+        if (ringingAlarm != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = PAAppTheme.colors.alarmContainer,
+                border = BorderStroke(1.5.dp, PAAppTheme.colors.alarmAccent),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(PAAppTheme.spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Alarm,
+                            contentDescription = null,
+                            tint = PAAppTheme.colors.onAlarmContainer,
+                        )
+                        Column {
+                            Text(
+                                text = ringingAlarm.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = PAAppTheme.colors.onAlarmContainer,
+                            )
+                            Text(
+                                text = "Focus alarm ringing · ${FocusAlarmScheduleCalculator.formatAlarmTime(ringingAlarm.hour, ringingAlarm.minute)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PAAppTheme.colors.onAlarmContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        TextButton(onClick = { onSnoozeAlarm(ringingAlarm.id) }) {
+                            Text("Snooze")
+                        }
+                        TextButton(onClick = { onDismissAlarm(ringingAlarm.id) }) {
+                            Text("Dismiss")
+                        }
+                    }
+                }
+            }
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -435,6 +508,119 @@ fun NextUpcomingTaskSection(
                 onClick = { onTaskClick(nextTask) },
             )
             Spacer(modifier = Modifier.height(2.dp))
+        }
+
+        if (nextReminder != null) {
+            val rem = nextReminder.reminder
+            val dateText = TaskDateTimeUtils.formatDueDate(rem.scheduledDate, referenceDate)
+            val timeText = TaskDateTimeUtils.formatDueTime(rem.scheduledTime, is24Hour)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable { onReminderClick(rem) },
+                shape = MaterialTheme.shapes.large,
+                color = PAAppTheme.colors.cardSurface,
+                border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PAAppTheme.spacing.md, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                ) {
+                    IconButton(
+                        onClick = { onToggleReminderComplete(rem) },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = "Mark ${rem.title} done",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = rem.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "$dateText · $timeText",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    PAAppBadgePill(
+                        text = if (nextReminder.isPastDue) "Past due" else "Reminder",
+                        containerColor = PAAppTheme.colors.reminderContainer,
+                        contentColor = PAAppTheme.colors.onReminderContainer,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+
+        if (nextAlarm != null) {
+            val alarm = nextAlarm.alarm
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable { onAlarmClick(alarm) },
+                shape = MaterialTheme.shapes.large,
+                color = PAAppTheme.colors.cardSurface,
+                border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PAAppTheme.spacing.md, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Alarm,
+                            contentDescription = null,
+                            tint = PAAppTheme.colors.onAlarmContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column {
+                            Text(
+                                text = alarm.label,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = nextAlarm.nextOccurrenceLabel,
+                                style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    PAAppBadgePill(
+                        text = "Focus alarm",
+                        containerColor = PAAppTheme.colors.alarmContainer,
+                        contentColor = PAAppTheme.colors.onAlarmContainer,
+                    )
+                }
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 package `in`.prashant.paapp.core.navigation
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +32,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +47,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -58,13 +65,18 @@ import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
 import `in`.prashant.paapp.core.di.AppContainer
+import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
 import `in`.prashant.paapp.feature.activity.ActivityScreen
 import `in`.prashant.paapp.feature.activity.ActivityViewModel
 import `in`.prashant.paapp.feature.home.HomeScreen
 import `in`.prashant.paapp.feature.home.HomeViewModel
+import `in`.prashant.paapp.feature.planner.FocusAlarmEditorBottomSheet
+import `in`.prashant.paapp.feature.planner.FocusAlarmEditorViewModel
 import `in`.prashant.paapp.feature.planner.PlannerScreen
 import `in`.prashant.paapp.feature.planner.PlannerViewModel
 import `in`.prashant.paapp.feature.planner.RecurringOccurrenceSheet
+import `in`.prashant.paapp.feature.planner.ReminderEditorBottomSheet
+import `in`.prashant.paapp.feature.planner.ReminderEditorViewModel
 import `in`.prashant.paapp.feature.planner.TaskEditorBottomSheet
 import `in`.prashant.paapp.feature.planner.TaskEditorViewModel
 import kotlinx.coroutines.launch
@@ -79,6 +91,8 @@ fun PAAppShell(
     onReplayOnboarding: () -> Unit,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
+    initialOpenDestination: TopLevelDestination? = null,
+    onDeepLinkConsumed: () -> Unit = {},
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
@@ -86,8 +100,13 @@ fun PAAppShell(
         currentDestination?.hierarchy?.any { it.route == dest.route } == true
     } ?: TopLevelDestination.HOME
 
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     var showCreateSheet by rememberSaveable { mutableStateOf(false) }
     var showTaskEditor by rememberSaveable { mutableStateOf(false) }
+    var showReminderEditor by rememberSaveable { mutableStateOf(false) }
+    var showFocusAlarmEditor by rememberSaveable { mutableStateOf(false) }
     var selectedOccurrenceItem by remember { mutableStateOf<ScheduledTaskItem?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -98,12 +117,18 @@ fun PAAppShell(
             userProfileRepository = appContainer.userProfileRepository,
             shellRepository = appContainer.foundationShellRepository,
             liveLocationRepository = appContainer.liveLocationRepository,
+            reminderRepository = appContainer.reminderRepository,
+            focusAlarmRepository = appContainer.focusAlarmRepository,
+            scheduler = appContainer.reminderAlarmScheduler,
         ),
     )
     val plannerViewModel: PlannerViewModel = viewModel(
         factory = PlannerViewModel.provideFactory(
             taskRepository = appContainer.taskRepository,
             shellRepository = appContainer.foundationShellRepository,
+            reminderRepository = appContainer.reminderRepository,
+            focusAlarmRepository = appContainer.focusAlarmRepository,
+            scheduler = appContainer.reminderAlarmScheduler,
         ),
     )
     val activityViewModel: ActivityViewModel = viewModel(
@@ -117,6 +142,55 @@ fun PAAppShell(
             taskRepository = appContainer.taskRepository,
         ),
     )
+    val reminderEditorViewModel: ReminderEditorViewModel = viewModel(
+        factory = ReminderEditorViewModel.provideFactory(
+            reminderRepository = appContainer.reminderRepository,
+            taskRepository = appContainer.taskRepository,
+            userPreferencesRepository = appContainer.userPreferencesRepository,
+            scheduler = appContainer.reminderAlarmScheduler,
+        ),
+    )
+    val focusAlarmEditorViewModel: FocusAlarmEditorViewModel = viewModel(
+        factory = FocusAlarmEditorViewModel.provideFactory(
+            focusAlarmRepository = appContainer.focusAlarmRepository,
+            userPreferencesRepository = appContainer.userPreferencesRepository,
+            scheduler = appContainer.reminderAlarmScheduler,
+        ),
+    )
+
+    LaunchedEffect(initialOpenDestination) {
+        if (initialOpenDestination != null) {
+            navController.navigateToTopLevel(initialOpenDestination)
+            onDeepLinkConsumed()
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val hasPerm = granted || PermissionStatusHelper.hasNotificationsPermission(context)
+        reminderEditorViewModel.refreshPermissionFlags(hasPerm)
+        focusAlarmEditorViewModel.refreshPermissionFlags(hasPerm)
+        coroutineScope.launch {
+            if (hasPerm) {
+                appContainer.userProfileRepository.updateProfile { it.copy(notificationsEnabled = true) }
+            } else {
+                appContainer.userPreferencesRepository.setNotificationRationaleDismissed(true)
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val hasNotif = PermissionStatusHelper.hasNotificationsPermission(context)
+                reminderEditorViewModel.refreshPermissionFlags(hasNotif)
+                focusAlarmEditorViewModel.refreshPermissionFlags(hasNotif)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -154,6 +228,23 @@ fun PAAppShell(
                     onSetMapAutoFollow = homeViewModel::setMapAutoFollow,
                     onRecalibrateHomeReference = homeViewModel::recalibrateHomeReference,
                     onResetHomeReference = homeViewModel::resetHomeReference,
+                    onToggleReminderCompleted = homeViewModel::toggleReminderCompleted,
+                    onReminderClick = { rem ->
+                        reminderEditorViewModel.startEdit(
+                            reminder = rem,
+                            notificationsGranted = PermissionStatusHelper.hasNotificationsPermission(context),
+                        )
+                        showReminderEditor = true
+                    },
+                    onAlarmClick = { alarm ->
+                        focusAlarmEditorViewModel.startEdit(
+                            alarm = alarm,
+                            notificationsGranted = PermissionStatusHelper.hasNotificationsPermission(context),
+                        )
+                        showFocusAlarmEditor = true
+                    },
+                    onSnoozeAlarm = homeViewModel::snoozeAlarm,
+                    onDismissAlarm = homeViewModel::dismissAlarm,
                     onReplayOnboarding = onReplayOnboarding,
                     onDeleteProfileData = homeViewModel::deleteProfileData,
                     onToggleTaskCompletion = homeViewModel::toggleItemCompletion,
@@ -196,6 +287,24 @@ fun PAAppShell(
                     },
                     onToggleItemCompletion = plannerViewModel::toggleItemCompletion,
                     bottomContentPadding = bottomClearance,
+                    onReminderClick = { rem ->
+                        reminderEditorViewModel.startEdit(
+                            reminder = rem,
+                            notificationsGranted = PermissionStatusHelper.hasNotificationsPermission(context),
+                        )
+                        showReminderEditor = true
+                    },
+                    onToggleReminderCompleted = plannerViewModel::toggleReminderCompleted,
+                    onAlarmClick = { alarm ->
+                        focusAlarmEditorViewModel.startEdit(
+                            alarm = alarm,
+                            notificationsGranted = PermissionStatusHelper.hasNotificationsPermission(context),
+                        )
+                        showFocusAlarmEditor = true
+                    },
+                    onToggleAlarmEnabled = plannerViewModel::toggleAlarmEnabled,
+                    onSnoozeAlarm = plannerViewModel::snoozeAlarm,
+                    onDismissAlarm = plannerViewModel::dismissAlarm,
                 )
             }
             composable(TopLevelDestination.ACTIVITY.route) {
@@ -225,10 +334,19 @@ fun PAAppShell(
                             taskEditorViewModel.startCreate()
                             showTaskEditor = true
                         }
-                        QuickCreateOption.REMINDER,
-                        QuickCreateOption.ALARM,
-                        QuickCreateOption.ACTIVITY,
-                        -> {
+                        QuickCreateOption.REMINDER -> {
+                            reminderEditorViewModel.startCreate(
+                                notificationsGranted = PermissionStatusHelper.hasNotificationsPermission(context),
+                            )
+                            showReminderEditor = true
+                        }
+                        QuickCreateOption.ALARM -> {
+                            focusAlarmEditorViewModel.startCreate(
+                                notificationsGranted = PermissionStatusHelper.hasNotificationsPermission(context),
+                            )
+                            showFocusAlarmEditor = true
+                        }
+                        QuickCreateOption.ACTIVITY -> {
                             coroutineScope.launch {
                                 snackbarHostState.showSnackbar(
                                     message = "${option.title} will be implemented in a future phase.",
@@ -283,6 +401,66 @@ fun PAAppShell(
             onDismiss = { showTaskEditor = false },
         )
     }
+
+    if (showReminderEditor) {
+        val reminderEditorState by reminderEditorViewModel.uiState.collectAsStateWithLifecycle()
+        ReminderEditorBottomSheet(
+            uiState = reminderEditorState,
+            onTitleChanged = reminderEditorViewModel::onTitleChanged,
+            onDescriptionChanged = reminderEditorViewModel::onDescriptionChanged,
+            onDateSelected = reminderEditorViewModel::onDateSelected,
+            onTimeSelected = reminderEditorViewModel::onTimeSelected,
+            onLinkedTaskSelected = reminderEditorViewModel::onLinkedTaskSelected,
+            onSchedulingModeSelected = reminderEditorViewModel::onSchedulingModeSelected,
+            onCompletionChanged = reminderEditorViewModel::onCompletionChanged,
+            onRequestNotificationPermission = {
+                val perm = PermissionStatusHelper.notificationsPermissionNameOrNull()
+                if (perm != null) {
+                    notificationPermissionLauncher.launch(perm)
+                }
+            },
+            onDismissNotificationRationale = reminderEditorViewModel::dismissNotificationRationale,
+            onRequestExactAlarmAccess = {
+                runCatching {
+                    context.startActivity(PermissionStatusHelper.exactAlarmSettingsIntent(context))
+                }
+            },
+            onSaveClick = reminderEditorViewModel::saveReminder,
+            onRequestDelete = reminderEditorViewModel::requestDeleteConfirmation,
+            onDismissDeleteConfirmation = reminderEditorViewModel::dismissDeleteConfirmation,
+            onConfirmDelete = reminderEditorViewModel::confirmDeleteReminder,
+            onDismiss = { showReminderEditor = false },
+        )
+    }
+
+    if (showFocusAlarmEditor) {
+        val alarmEditorState by focusAlarmEditorViewModel.uiState.collectAsStateWithLifecycle()
+        FocusAlarmEditorBottomSheet(
+            uiState = alarmEditorState,
+            onLabelChanged = focusAlarmEditorViewModel::onLabelChanged,
+            onTimeSelected = focusAlarmEditorViewModel::onTimeSelected,
+            onToggleWeekday = focusAlarmEditorViewModel::onToggleWeekday,
+            onSnoozeDurationSelected = focusAlarmEditorViewModel::onSnoozeDurationSelected,
+            onEnabledChanged = focusAlarmEditorViewModel::onEnabledChanged,
+            onRequestNotificationPermission = {
+                val perm = PermissionStatusHelper.notificationsPermissionNameOrNull()
+                if (perm != null) {
+                    notificationPermissionLauncher.launch(perm)
+                }
+            },
+            onDismissNotificationRationale = focusAlarmEditorViewModel::dismissNotificationRationale,
+            onRequestExactAlarmAccess = {
+                runCatching {
+                    context.startActivity(PermissionStatusHelper.exactAlarmSettingsIntent(context))
+                }
+            },
+            onSaveClick = focusAlarmEditorViewModel::saveAlarm,
+            onRequestDelete = focusAlarmEditorViewModel::requestDeleteConfirmation,
+            onDismissDeleteConfirmation = focusAlarmEditorViewModel::dismissDeleteConfirmation,
+            onConfirmDelete = focusAlarmEditorViewModel::confirmDeleteAlarm,
+            onDismiss = { showFocusAlarmEditor = false },
+        )
+    }
 }
 
 fun NavHostController.navigateToTopLevel(destination: TopLevelDestination) {
@@ -316,7 +494,7 @@ private fun QuickCreateSheetContent(
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "Create a local task now, or preview upcoming creation types.",
+            text = "Create a task, reminder, or focus alarm, or preview upcoming activity sessions.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -336,7 +514,7 @@ private fun QuickCreateOptionRow(
     option: QuickCreateOption,
     onClick: () -> Unit,
 ) {
-    val isReady = option == QuickCreateOption.TASK
+    val isReady = option != QuickCreateOption.ACTIVITY
     val (icon, containerColor, contentColor) = when (option) {
         QuickCreateOption.TASK -> Triple(
             Icons.Rounded.CheckCircleOutline,

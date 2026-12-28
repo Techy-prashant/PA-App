@@ -9,13 +9,22 @@ import `in`.prashant.paapp.core.data.preferences.userPreferencesDataStore
 import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.profile.userProfileDataStore
+import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
+import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.location.FusedLiveLocationRepository
 import `in`.prashant.paapp.core.location.LiveLocationRepository
+import `in`.prashant.paapp.core.scheduling.AndroidReminderAlarmScheduler
+import `in`.prashant.paapp.core.scheduling.ReminderAlarmScheduler
 
 interface AppContainer {
     val taskRepository: TaskRepository
+    val reminderRepository: ReminderRepository
+    val focusAlarmRepository: FocusAlarmRepository
+    val reminderAlarmScheduler: ReminderAlarmScheduler
     val userPreferencesRepository: UserPreferencesRepository
     val userProfileRepository: UserProfileRepository
     val foundationShellRepository: FoundationShellRepository
@@ -32,10 +41,31 @@ class DefaultAppContainer(
         PAAppDatabase.create(appContext)
     }
 
+    override val reminderAlarmScheduler: ReminderAlarmScheduler by lazy {
+        AndroidReminderAlarmScheduler(appContext)
+    }
+
+    override val reminderRepository: ReminderRepository by lazy {
+        OfflineReminderRepository(
+            reminderDao = database.reminderDao(),
+            scheduler = reminderAlarmScheduler,
+        )
+    }
+
+    override val focusAlarmRepository: FocusAlarmRepository by lazy {
+        OfflineFocusAlarmRepository(
+            focusAlarmDao = database.focusAlarmDao(),
+            scheduler = reminderAlarmScheduler,
+        )
+    }
+
     override val taskRepository: TaskRepository by lazy {
         OfflineTaskRepository(
             taskDao = database.taskDao(),
             taskOccurrenceDao = database.taskOccurrenceDao(),
+            onBeforeDeleteTask = { taskId ->
+                reminderRepository.cancelScheduledForTask(taskId)
+            },
         )
     }
 

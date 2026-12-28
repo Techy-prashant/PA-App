@@ -171,6 +171,7 @@ data class FilterResult(
 object LocationFixFilter {
 
     const val MAX_PRECISE_ACCURACY_METERS: Float = 150f
+    const val MAX_INITIAL_INDOOR_PRECISE_METERS: Float = 350f
     const val MAX_APPROXIMATE_ACCURACY_METERS: Float = 5_000f
     const val STALE_FIX_MAX_AGE_MS: Long = 120_000L
     const val MAX_PLAUSIBLE_SPEED_MPS: Double = 95.0
@@ -199,7 +200,13 @@ object LocationFixFilter {
         }
 
         val maxAllowedAccuracy = when (candidate.precision) {
-            LocationPrecision.PRECISE -> MAX_PRECISE_ACCURACY_METERS
+            LocationPrecision.PRECISE -> {
+                if (previous == null || previous.accuracyMeters > MAX_PRECISE_ACCURACY_METERS) {
+                    MAX_INITIAL_INDOOR_PRECISE_METERS
+                } else {
+                    MAX_PRECISE_ACCURACY_METERS
+                }
+            }
             LocationPrecision.APPROXIMATE -> MAX_APPROXIMATE_ACCURACY_METERS
             LocationPrecision.NONE -> return FilterResult(FilterDisposition.REJECT_INVALID)
         }

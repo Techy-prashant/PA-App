@@ -28,13 +28,19 @@ import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesReposit
 import `in`.prashant.paapp.core.data.preferences.UserPreferencesRepository
 import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
+import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
+import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.di.AppContainer
 import `in`.prashant.paapp.core.location.LiveLocationRepository
 import `in`.prashant.paapp.core.location.NoOpLiveLocationRepository
 import `in`.prashant.paapp.core.navigation.PAAppShell
+import `in`.prashant.paapp.core.scheduling.NoOpReminderAlarmScheduler
+import `in`.prashant.paapp.core.scheduling.ReminderAlarmScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -80,6 +86,9 @@ class OnboardingAndPersonalisationUiTest {
         )
         testContainer = object : AppContainer {
             override val taskRepository: TaskRepository = OfflineTaskRepository(database.taskDao(), database.taskOccurrenceDao())
+            override val reminderRepository: ReminderRepository = OfflineReminderRepository(database.reminderDao())
+            override val focusAlarmRepository: FocusAlarmRepository = OfflineFocusAlarmRepository(database.focusAlarmDao())
+            override val reminderAlarmScheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler
             override val userPreferencesRepository: UserPreferencesRepository = DataStoreUserPreferencesRepository(themeDs)
             override val userProfileRepository: UserProfileRepository = DataStoreUserProfileRepository(profileDs)
             override val foundationShellRepository: FoundationShellRepository = FoundationShellRepository()
@@ -165,19 +174,31 @@ class OnboardingAndPersonalisationUiTest {
         composeRule.onNodeWithText("Get started").performClick()
 
         // Step 2: Skip optional profile
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("A bit about you").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("A bit about you").assertIsDisplayed()
         composeRule.onNodeWithText("Skip").performClick()
 
         // Step 3: Skip routine
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Understand your rhythm").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Understand your rhythm").assertIsDisplayed()
         composeRule.onNodeWithText("Skip").performClick()
 
         // Step 4: Select goal and continue
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("What matters most right now?").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("What matters most right now?").assertIsDisplayed()
         composeRule.onNodeWithText("More physical movement").performClick()
         composeRule.onNodeWithText("Continue").performClick()
 
         // Step 5: Skip permissions -> Celebration screen
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("Permissions, on your terms").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithText("Permissions, on your terms").assertIsDisplayed()
         composeRule.onNodeWithText("Skip for now").performClick()
 

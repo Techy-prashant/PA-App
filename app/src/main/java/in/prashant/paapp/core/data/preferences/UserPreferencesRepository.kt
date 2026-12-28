@@ -3,6 +3,7 @@ package `in`.prashant.paapp.core.data.preferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -25,10 +26,12 @@ val Context.userPreferencesDataStore: DataStore<Preferences> by preferencesDataS
 interface UserPreferencesRepository {
     val themeMode: Flow<ThemeMode>
     val homeReferenceLocation: Flow<GeoPoint?>
+    val notificationRationaleDismissed: Flow<Boolean>
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun saveHomeReferenceIfUnset(point: GeoPoint): GeoPoint
     suspend fun setHomeReferenceLocation(point: GeoPoint)
     suspend fun clearHomeReferenceLocation()
+    suspend fun setNotificationRationaleDismissed(dismissed: Boolean)
 }
 
 class DataStoreUserPreferencesRepository(
@@ -60,6 +63,18 @@ class DataStoreUserPreferencesRepository(
             val lat = preferences[HOME_REF_LAT_KEY]
             val lon = preferences[HOME_REF_LON_KEY]
             if (lat != null && lon != null) GeoPoint(lat, lon) else null
+        }
+
+    override val notificationRationaleDismissed: Flow<Boolean> = dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { preferences ->
+            preferences[NOTIFICATION_RATIONALE_DISMISSED_KEY] ?: false
         }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
@@ -97,9 +112,16 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun setNotificationRationaleDismissed(dismissed: Boolean) {
+        dataStore.edit { preferences ->
+            preferences[NOTIFICATION_RATIONALE_DISMISSED_KEY] = dismissed
+        }
+    }
+
     private companion object {
         val THEME_MODE_KEY = stringPreferencesKey("theme_mode")
         val HOME_REF_LAT_KEY = doublePreferencesKey("home_ref_lat")
         val HOME_REF_LON_KEY = doublePreferencesKey("home_ref_lon")
+        val NOTIFICATION_RATIONALE_DISMISSED_KEY = booleanPreferencesKey("notif_rationale_dismissed")
     }
 }

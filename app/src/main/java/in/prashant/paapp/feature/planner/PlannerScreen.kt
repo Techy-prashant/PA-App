@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,14 +25,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,11 +53,19 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
 import `in`.prashant.paapp.core.data.DayChipItem
+import `in`.prashant.paapp.core.data.model.FocusAlarm
+import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
+import `in`.prashant.paapp.core.data.model.RecurrenceEngine
+import `in`.prashant.paapp.core.data.model.Reminder
+import `in`.prashant.paapp.core.data.model.ResolvedSchedulePrecision
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
+import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppIllustratedEmptyState
 import `in`.prashant.paapp.core.design.PAAppSectionHeader
 import `in`.prashant.paapp.core.design.PAAppSurfaceCard
@@ -74,6 +90,12 @@ fun PlannerScreen(
     onToggleItemCompletion: (ScheduledTaskItem) -> Unit,
     modifier: Modifier = Modifier,
     bottomContentPadding: Dp = 112.dp,
+    onReminderClick: (Reminder) -> Unit = {},
+    onToggleReminderCompleted: (Reminder) -> Unit = {},
+    onAlarmClick: (FocusAlarm) -> Unit = {},
+    onToggleAlarmEnabled: (FocusAlarm, Boolean) -> Unit = { _, _ -> },
+    onSnoozeAlarm: (Long) -> Unit = {},
+    onDismissAlarm: (Long) -> Unit = {},
 ) {
     val filterRowState = rememberLazyListState()
 
@@ -235,6 +257,23 @@ fun PlannerScreen(
                             onItemClick = onItemClick,
                             onToggleItemCompletion = onToggleItemCompletion,
                         )
+                        reminderSection(
+                            sectionKey = "reminders_active",
+                            title = "Reminders",
+                            items = uiState.activeReminders,
+                            referenceDate = uiState.referenceDate,
+                            onReminderClick = onReminderClick,
+                            onToggleCompleted = onToggleReminderCompleted,
+                        )
+                        focusAlarmSection(
+                            sectionKey = "focus_alarms",
+                            title = "Focus alarms",
+                            items = uiState.focusAlarms,
+                            onAlarmClick = onAlarmClick,
+                            onToggleEnabled = onToggleAlarmEnabled,
+                            onSnoozeAlarm = onSnoozeAlarm,
+                            onDismissAlarm = onDismissAlarm,
+                        )
                         taskSection(
                             sectionKey = "completed",
                             title = "Completed",
@@ -243,6 +282,14 @@ fun PlannerScreen(
                             referenceTime = uiState.referenceTime,
                             onItemClick = onItemClick,
                             onToggleItemCompletion = onToggleItemCompletion,
+                        )
+                        reminderSection(
+                            sectionKey = "reminders_done",
+                            title = "Completed reminders",
+                            items = uiState.completedReminders,
+                            referenceDate = uiState.referenceDate,
+                            onReminderClick = onReminderClick,
+                            onToggleCompleted = onToggleReminderCompleted,
                         )
                         taskSection(
                             sectionKey = "skipped",
@@ -274,6 +321,23 @@ fun PlannerScreen(
                             referenceTime = uiState.referenceTime,
                             onItemClick = onItemClick,
                             onToggleItemCompletion = onToggleItemCompletion,
+                        )
+                        reminderSection(
+                            sectionKey = "date_reminders",
+                            title = "Reminders",
+                            items = uiState.filteredReminders,
+                            referenceDate = uiState.referenceDate,
+                            onReminderClick = onReminderClick,
+                            onToggleCompleted = onToggleReminderCompleted,
+                        )
+                        focusAlarmSection(
+                            sectionKey = "date_alarms",
+                            title = "Focus alarms",
+                            items = uiState.filteredFocusAlarms,
+                            onAlarmClick = onAlarmClick,
+                            onToggleEnabled = onToggleAlarmEnabled,
+                            onSnoozeAlarm = onSnoozeAlarm,
+                            onDismissAlarm = onDismissAlarm,
                         )
                         taskSection(
                             sectionKey = "date_completed",
@@ -387,6 +451,289 @@ private fun LazyListScope.taskSection(
             onToggleComplete = { onToggleItemCompletion(item) },
             onClick = { onItemClick(item) },
         )
+    }
+}
+
+private fun LazyListScope.reminderSection(
+    sectionKey: String,
+    title: String,
+    items: List<ReminderUiItem>,
+    referenceDate: LocalDate,
+    onReminderClick: (Reminder) -> Unit,
+    onToggleCompleted: (Reminder) -> Unit,
+) {
+    if (items.isEmpty()) return
+
+    item(key = "header_$sectionKey") {
+        PAAppSectionHeader(
+            title = title,
+            subtitle = "${items.size} reminder${if (items.size == 1) "" else "s"}",
+        )
+    }
+
+    items(
+        items = items,
+        key = { "${sectionKey}_rem_${it.reminder.id}" },
+    ) { item ->
+        ReminderRowCard(
+            item = item,
+            referenceDate = referenceDate,
+            onToggleCompleted = { onToggleCompleted(item.reminder) },
+            onClick = { onReminderClick(item.reminder) },
+        )
+    }
+}
+
+private fun LazyListScope.focusAlarmSection(
+    sectionKey: String,
+    title: String,
+    items: List<FocusAlarmUiItem>,
+    onAlarmClick: (FocusAlarm) -> Unit,
+    onToggleEnabled: (FocusAlarm, Boolean) -> Unit,
+    onSnoozeAlarm: (Long) -> Unit,
+    onDismissAlarm: (Long) -> Unit,
+) {
+    if (items.isEmpty()) return
+
+    item(key = "header_$sectionKey") {
+        PAAppSectionHeader(
+            title = title,
+            subtitle = "${items.size} alarm${if (items.size == 1) "" else "s"}",
+        )
+    }
+
+    items(
+        items = items,
+        key = { "${sectionKey}_alarm_${it.alarm.id}" },
+    ) { item ->
+        FocusAlarmRowCard(
+            item = item,
+            onClick = { onAlarmClick(item.alarm) },
+            onToggleEnabled = { enabled -> onToggleEnabled(item.alarm, enabled) },
+            onSnoozeAlarm = { onSnoozeAlarm(item.alarm.id) },
+            onDismissAlarm = { onDismissAlarm(item.alarm.id) },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReminderRowCard(
+    item: ReminderUiItem,
+    referenceDate: LocalDate,
+    onToggleCompleted: () -> Unit,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    val reminder = item.reminder
+    val dateText = TaskDateTimeUtils.formatDueDate(reminder.scheduledDate, referenceDate)
+    val timeText = TaskDateTimeUtils.formatDueTime(reminder.scheduledTime, is24Hour)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        color = PAAppTheme.colors.cardSurface,
+        border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAAppTheme.spacing.md, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+        ) {
+            IconButton(
+                onClick = onToggleCompleted,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    imageVector = if (reminder.isCompleted) {
+                        Icons.Rounded.CheckCircle
+                    } else {
+                        Icons.Rounded.RadioButtonUnchecked
+                    },
+                    contentDescription = if (reminder.isCompleted) {
+                        "Reopen ${reminder.title}"
+                    } else {
+                        "Mark ${reminder.title} done"
+                    },
+                    tint = if (reminder.isCompleted) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = reminder.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (reminder.isCompleted) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    textDecoration = if (reminder.isCompleted) TextDecoration.LineThrough else null,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PAAppBadgePill(
+                        text = "$dateText · $timeText",
+                        containerColor = PAAppTheme.colors.reminderContainer,
+                        contentColor = PAAppTheme.colors.onReminderContainer,
+                    )
+                    if (item.linkedTaskTitle != null) {
+                        PAAppBadgePill(
+                            text = item.linkedTaskTitle,
+                            containerColor = PAAppTheme.colors.subtleSurface,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!reminder.isCompleted) {
+                        PAAppBadgePill(
+                            text = if (item.isPastDue) ResolvedSchedulePrecision.PAST_DUE.label else item.precision.label,
+                            containerColor = if (item.isPastDue) PAAppTheme.colors.alarmContainer else PAAppTheme.colors.subtleSurface,
+                            contentColor = if (item.isPastDue) PAAppTheme.colors.onAlarmContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            Icon(
+                imageVector = Icons.Rounded.NotificationsActive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FocusAlarmRowCard(
+    item: FocusAlarmUiItem,
+    onClick: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSnoozeAlarm: () -> Unit,
+    onDismissAlarm: () -> Unit,
+) {
+    val alarm = item.alarm
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.large,
+        color = PAAppTheme.colors.cardSurface,
+        border = BorderStroke(
+            width = if (alarm.isRinging) 1.5.dp else 1.dp,
+            color = if (alarm.isRinging) PAAppTheme.colors.alarmAccent else PAAppTheme.colors.borderSubtle,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAAppTheme.spacing.md, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        modifier = Modifier.size(38.dp),
+                        shape = CircleShape,
+                        color = PAAppTheme.colors.alarmContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Alarm,
+                                contentDescription = null,
+                                tint = PAAppTheme.colors.onAlarmContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = FocusAlarmScheduleCalculator.formatAlarmTime(alarm.hour, alarm.minute),
+                            style = MaterialTheme.typography.headlineSmall.tabularNumbers(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = alarm.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Switch(
+                    checked = alarm.isEnabled,
+                    onCheckedChange = onToggleEnabled,
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PAAppBadgePill(
+                    text = item.nextOccurrenceLabel,
+                    containerColor = PAAppTheme.colors.alarmContainer,
+                    contentColor = PAAppTheme.colors.onAlarmContainer,
+                )
+                if (alarm.isRepeating) {
+                    PAAppBadgePill(
+                        text = RecurrenceEngine.formatWeekdaysSummary(alarm.repeatWeekdays),
+                        containerColor = PAAppTheme.colors.subtleSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (alarm.isEnabled && !item.exactAlarmsAllowed) {
+                    PAAppBadgePill(
+                        text = "Inexact",
+                        containerColor = PAAppTheme.colors.subtleSurface,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (alarm.isRinging || alarm.snoozedUntilEpochMillis != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (alarm.isRinging) {
+                        TextButton(onClick = onSnoozeAlarm) {
+                            Text("Snooze ${alarm.snoozeDurationMinutes}m")
+                        }
+                    }
+                    TextButton(onClick = onDismissAlarm) {
+                        Text("Dismiss")
+                    }
+                }
+            }
+        }
     }
 }
 

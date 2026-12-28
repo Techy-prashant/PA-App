@@ -2,13 +2,14 @@ package `in`.prashant.paapp.core.design
 
 /**
  * Configurable OpenStreetMap-compatible vector tile source.
- * Uses OpenFreeMap (OpenMapTiles schema) by default with zero API keys; swap [tileJsonUrl]
- * and [attributionText] cleanly to adopt any compatible vector tile endpoint later.
+ * Omits optional OpenFreeMap branding per https://openfreemap.org license terms while retaining
+ * required OpenMapTiles and OpenStreetMap contributors attribution linking to copyright terms.
  */
 data class MapTileSourceConfig(
     val id: String = "openfreemap",
     val tileJsonUrl: String = "https://tiles.openfreemap.org/planet",
-    val attributionText: String = "© OpenFreeMap · OpenStreetMap",
+    val attributionText: String = "© OpenMapTiles · © OpenStreetMap contributors",
+    val attributionUrl: String = "https://www.openstreetmap.org/copyright",
 )
 
 /**

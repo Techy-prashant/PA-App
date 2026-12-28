@@ -127,6 +127,10 @@ class AdaptiveZoomAndLocationFilterTest {
 
     @Test
     fun customMapStyle_usesWarmCreamAndDarkPalettesWithoutPoiClutter() {
+        val defaultConfig = MapTileSourceConfig()
+        assertFalse(defaultConfig.attributionText.contains("OpenFreeMap"))
+        assertTrue(defaultConfig.attributionText.contains("OpenStreetMap contributors"))
+
         val cfg = MapTileSourceConfig(tileJsonUrl = "https://example.org/planet")
         val light = PAAppMapStyle.buildStyleJson(dark = false, sourceConfig = cfg)
         val dark = PAAppMapStyle.buildStyleJson(dark = true, sourceConfig = cfg)

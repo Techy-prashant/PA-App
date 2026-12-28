@@ -1,5 +1,6 @@
 package `in`.prashant.paapp
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +14,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.navigation.PAAppShell
+import `in`.prashant.paapp.core.navigation.TopLevelDestination
+import `in`.prashant.paapp.core.notifications.PAAppNotificationManager
 import `in`.prashant.paapp.feature.onboarding.OnboardingScreen
 import `in`.prashant.paapp.feature.onboarding.OnboardingViewModel
 
@@ -26,9 +29,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private var deepLinkDestination by mutableStateOf<TopLevelDestination?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        deepLinkDestination = extractDestination(intent)
 
         val appContainer = (application as PAApp).appContainer
 
@@ -98,6 +104,8 @@ class MainActivity : ComponentActivity() {
                                 appContainer = appContainer,
                                 currentThemeMode = currentState.themeMode,
                                 onThemeModeSelected = mainViewModel::setThemeMode,
+                                initialOpenDestination = deepLinkDestination,
+                                onDeepLinkConsumed = { deepLinkDestination = null },
                                 onReplayOnboarding = {
                                     onboardingViewModel.resetForReplay(currentState.userProfile)
                                     isReplayingOnboarding = true
@@ -107,6 +115,23 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractDestination(intent)?.let { dest ->
+            deepLinkDestination = dest
+        }
+    }
+
+    private fun extractDestination(intent: Intent?): TopLevelDestination? {
+        val raw = intent?.getStringExtra(PAAppNotificationManager.EXTRA_OPEN_DESTINATION)
+        return if (raw == PAAppNotificationManager.DESTINATION_PLANNER) {
+            TopLevelDestination.PLANNER
+        } else {
+            null
         }
     }
 }
