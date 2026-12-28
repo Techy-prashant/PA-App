@@ -18,6 +18,7 @@ import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.PersonalGoal
 import `in`.prashant.paapp.core.data.model.PlannerNotificationType
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
+import `in`.prashant.paapp.core.data.model.TimeFormatPreference
 import `in`.prashant.paapp.core.data.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -103,6 +104,13 @@ class DataStoreUserProfileRepository(
             LocalDataRetention.entries.find { it.name == raw }
         } ?: LocalDataRetention.ONE_YEAR
 
+        val timeFormat = prefs[KEY_TIME_FORMAT]?.let { raw ->
+            TimeFormatPreference.entries.find { it.name == raw }
+        } ?: TimeFormatPreference.SYSTEM
+
+        val alarmVolume = (prefs[KEY_ALARM_VOLUME_PERCENT] ?: UserProfile.DEFAULT_ALARM_VOLUME_PERCENT)
+            .coerceIn(UserProfile.MIN_ALARM_VOLUME_PERCENT, UserProfile.MAX_ALARM_VOLUME_PERCENT)
+
         return UserProfile(
             preferredName = prefs[KEY_PREFERRED_NAME].orEmpty(),
             avatar = avatar,
@@ -138,6 +146,9 @@ class DataStoreUserProfileRepository(
             alarmNotificationsEnabled = prefs[KEY_ALARM_NOTIFS_ENABLED] ?: true,
             alarmSoundUri = prefs[KEY_ALARM_SOUND_URI],
             alarmSoundTitle = prefs[KEY_ALARM_SOUND_TITLE] ?: UserProfile.DEFAULT_ALARM_SOUND_TITLE,
+            alarmVolumePercent = alarmVolume,
+            alarmVibrationEnabled = prefs[KEY_ALARM_VIBRATION_ENABLED] ?: true,
+            timeFormatPreference = timeFormat,
             localDataRetention = retention,
             onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
         )
@@ -199,6 +210,12 @@ class DataStoreUserProfileRepository(
             prefs[KEY_ALARM_SOUND_URI] = profile.alarmSoundUri
         }
         prefs[KEY_ALARM_SOUND_TITLE] = profile.alarmSoundTitle
+        prefs[KEY_ALARM_VOLUME_PERCENT] = profile.alarmVolumePercent.coerceIn(
+            UserProfile.MIN_ALARM_VOLUME_PERCENT,
+            UserProfile.MAX_ALARM_VOLUME_PERCENT,
+        )
+        prefs[KEY_ALARM_VIBRATION_ENABLED] = profile.alarmVibrationEnabled
+        prefs[KEY_TIME_FORMAT] = profile.timeFormatPreference.name
         prefs[KEY_DATA_RETENTION] = profile.localDataRetention.name
         prefs[KEY_ONBOARDING_COMPLETED] = profile.onboardingCompleted
     }
@@ -233,6 +250,9 @@ class DataStoreUserProfileRepository(
         val KEY_ALARM_NOTIFS_ENABLED = booleanPreferencesKey("alarm_notifs_enabled")
         val KEY_ALARM_SOUND_URI = stringPreferencesKey("alarm_sound_uri")
         val KEY_ALARM_SOUND_TITLE = stringPreferencesKey("alarm_sound_title")
+        val KEY_ALARM_VOLUME_PERCENT = intPreferencesKey("alarm_volume_percent")
+        val KEY_ALARM_VIBRATION_ENABLED = booleanPreferencesKey("alarm_vibration_enabled")
+        val KEY_TIME_FORMAT = stringPreferencesKey("time_format_preference")
         val KEY_DATA_RETENTION = stringPreferencesKey("local_data_retention")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }

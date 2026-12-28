@@ -5,13 +5,18 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import `in`.prashant.paapp.core.data.local.PAAppDatabase
+import android.media.MediaPlayer
+import android.media.RingtoneManager
+import `in`.prashant.paapp.core.data.model.ActivityPreference
 import `in`.prashant.paapp.core.data.model.ActivityRoutePoint
 import `in`.prashant.paapp.core.data.model.ActivityType
 import `in`.prashant.paapp.core.data.model.GeoPoint
 import `in`.prashant.paapp.core.data.model.LocalDataRetention
 import `in`.prashant.paapp.core.data.model.LocationPrecision
 import `in`.prashant.paapp.core.data.model.ReminderSchedulingMode
+import `in`.prashant.paapp.core.data.model.TimeFormatPreference
 import `in`.prashant.paapp.core.data.model.UserProfile
+import `in`.prashant.paapp.core.permissions.RingtonePickerHelper
 import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesRepository
 import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.data.repository.OfflineActivityRepository
@@ -96,7 +101,20 @@ class PAAppBackupDataManagerTest {
 
     @Test
     fun exportAndValidatedRestore_roundTripsTasksRemindersAlarmsRoutesAndPreferences() = runBlocking {
-        profileRepo.saveProfile(UserProfile(preferredName = "Prashant", weightKg = 72f, onboardingCompleted = true))
+        val bellTone = RingtonePickerHelper.builtInTones[1]
+        profileRepo.saveProfile(
+            UserProfile(
+                preferredName = "Prashant",
+                weightKg = 72f,
+                activityPreferences = setOf(ActivityPreference.RUNNING),
+                alarmSoundUri = bellTone.uriString,
+                alarmSoundTitle = bellTone.title,
+                alarmVolumePercent = 65,
+                alarmVibrationEnabled = false,
+                timeFormatPreference = TimeFormatPreference.HOUR_24,
+                onboardingCompleted = true,
+            ),
+        )
         prefsRepo.setThemeMode(ThemeMode.DARK)
         prefsRepo.setHomeReferenceLocation(GeoPoint(28.6315, 77.2167))
 
@@ -146,7 +164,13 @@ class PAAppBackupDataManagerTest {
         assertTrue(taskRepo.observeAllTasks().first().isEmpty())
 
         backupManager.restoreFromBackup(parsed).getOrThrow()
-        assertEquals("Prashant", profileRepo.userProfile.first().preferredName)
+        val restoredProfile = profileRepo.userProfile.first()
+        assertEquals("Prashant", restoredProfile.preferredName)
+        assertEquals(TimeFormatPreference.HOUR_24, restoredProfile.timeFormatPreference)
+        assertEquals(65, restoredProfile.alarmVolumePercent)
+        assertFalse(restoredProfile.alarmVibrationEnabled)
+        assertEquals(RingtonePickerHelper.builtInTones[1].uriString, restoredProfile.alarmSoundUri)
+        assertEquals(setOf(ActivityPreference.RUNNING), restoredProfile.activityPreferences)
         assertEquals(ThemeMode.DARK, prefsRepo.themeMode.first())
         assertEquals(28.6315, prefsRepo.homeReferenceLocation.first()!!.latitude, 0.0001)
         assertEquals(1, taskRepo.observeAllTasks().first().size)
@@ -199,5 +223,26 @@ class PAAppBackupDataManagerTest {
         backupManager.clearPlannerDataOnly()
         assertTrue(taskRepo.observeAllTasks().first().isEmpty())
         assertTrue(profileRepo.userProfile.first().onboardingCompleted)
+    }
+
+    @Test
+    fun builtInAlarmChimes_resolveAndPrepareInAndroidMediaPlayer() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        RingtonePickerHelper.builtInTones.forEach { tone ->
+            val uri = RingtonePickerHelper.resolvePlaybackUri(
+                context = context,
+                uriString = tone.uriString,
+                fallbackType = RingtoneManager.TYPE_ALARM,
+            )
+            assertTrue(uri != null)
+            val player = MediaPlayer()
+            try {
+                player.setDataSource(context, uri!!)
+                player.prepare()
+                assertTrue(player.duration > 1_000)
+            } finally {
+                player.release()
+            }
+        }
     }
 }

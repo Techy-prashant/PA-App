@@ -68,6 +68,7 @@ import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppIllustratedEmptyState
 import `in`.prashant.paapp.core.design.AdaptiveLayoutContainer
+import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.design.PAAppSectionHeader
 import `in`.prashant.paapp.core.design.PAAppSurfaceCard
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -590,9 +591,8 @@ private fun FocusAlarmColumnSection(
 
 @Composable
 private fun LiveLocalClockPill() {
-    val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
-    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    val is24Hour = LocalUse24HourFormat.current
     var currentTime by remember { mutableStateOf(LocalTime.now()) }
 
     LaunchedEffect(Unit) {
@@ -748,8 +748,7 @@ private fun ReminderRowCard(
     onToggleCompleted: () -> Unit,
     onClick: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    val is24Hour = LocalUse24HourFormat.current
     val reminder = item.reminder
     val dateText = TaskDateTimeUtils.formatDueDate(reminder.scheduledDate, referenceDate)
     val timeText = TaskDateTimeUtils.formatDueTime(reminder.scheduledTime, is24Hour)
@@ -898,8 +897,20 @@ private fun FocusAlarmRowCard(
                         }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val is24Hour = LocalUse24HourFormat.current
+                        val nextLabel = remember(alarm, is24Hour) {
+                            FocusAlarmScheduleCalculator.formatNextOccurrence(
+                                alarm = alarm,
+                                now = java.time.ZonedDateTime.now(),
+                                is24Hour = is24Hour,
+                            )
+                        }
                         Text(
-                            text = FocusAlarmScheduleCalculator.formatAlarmTime(alarm.hour, alarm.minute),
+                            text = FocusAlarmScheduleCalculator.formatAlarmTime(
+                                hour = alarm.hour,
+                                minute = alarm.minute,
+                                is24Hour = is24Hour,
+                            ),
                             style = MaterialTheme.typography.headlineSmall.tabularNumbers(),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -922,8 +933,16 @@ private fun FocusAlarmRowCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                val is24HourPill = LocalUse24HourFormat.current
+                val pillOccurrenceLabel = remember(alarm, is24HourPill) {
+                    FocusAlarmScheduleCalculator.formatNextOccurrence(
+                        alarm = alarm,
+                        now = java.time.ZonedDateTime.now(),
+                        is24Hour = is24HourPill,
+                    )
+                }
                 PAAppBadgePill(
-                    text = item.nextOccurrenceLabel,
+                    text = pillOccurrenceLabel,
                     containerColor = PAAppTheme.colors.alarmContainer,
                     contentColor = PAAppTheme.colors.onAlarmContainer,
                 )

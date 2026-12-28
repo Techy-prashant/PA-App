@@ -157,7 +157,8 @@ object ReminderScheduleCalculator {
 object FocusAlarmScheduleCalculator {
 
     private const val SNOOZE_GRACE_MILLIS = 3 * 60_000L
-    private val timeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+    private val time12Formatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+    private val time24Formatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
 
     fun nextTriggerDateTime(
         alarm: FocusAlarm,
@@ -207,17 +208,25 @@ object FocusAlarmScheduleCalculator {
         return nowMillis + safeMinutes * 60_000L
     }
 
-    fun formatAlarmTime(hour: Int, minute: Int): String =
-        LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59)).format(timeFormatter)
+    fun formatAlarmTime(
+        hour: Int,
+        minute: Int,
+        is24Hour: Boolean = false,
+    ): String {
+        val formatter = if (is24Hour) time24Formatter else time12Formatter
+        return LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59)).format(formatter)
+    }
 
     fun formatNextOccurrence(
         alarm: FocusAlarm,
         now: ZonedDateTime,
+        is24Hour: Boolean = false,
     ): String {
         if (!alarm.isEnabled) return "Paused"
         if (alarm.isRinging) return "Ringing now"
         val next = nextTriggerDateTime(alarm, now) ?: return "Paused"
-        val timeLabel = next.toLocalTime().format(timeFormatter)
+        val formatter = if (is24Hour) time24Formatter else time12Formatter
+        val timeLabel = next.toLocalTime().format(formatter)
         val prefix = if (alarm.snoozedUntilEpochMillis != null &&
             alarm.snoozedUntilEpochMillis > now.toInstant().toEpochMilli()
         ) {

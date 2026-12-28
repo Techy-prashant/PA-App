@@ -54,6 +54,18 @@ enum class DailyGoalType(val label: String, val unit: String) {
     DISTANCE_KM("Distance", "km"),
 }
 
+enum class TimeFormatPreference(val label: String) {
+    SYSTEM("System"),
+    HOUR_12("12h"),
+    HOUR_24("24h");
+
+    fun resolveIs24Hour(systemIs24Hour: Boolean): Boolean = when (this) {
+        SYSTEM -> systemIs24Hour
+        HOUR_12 -> false
+        HOUR_24 -> true
+    }
+}
+
 enum class PlannerNotificationType(val label: String, val subtitle: String) {
     GENTLE_BANNER("Gentle banner", "Calm card alert"),
     QUIET_BADGE("Quiet badge", "Visual indicator only"),
@@ -119,6 +131,9 @@ data class UserProfile(
     val alarmNotificationsEnabled: Boolean = true,
     val alarmSoundUri: String? = null,
     val alarmSoundTitle: String = DEFAULT_ALARM_SOUND_TITLE,
+    val alarmVolumePercent: Int = DEFAULT_ALARM_VOLUME_PERCENT,
+    val alarmVibrationEnabled: Boolean = true,
+    val timeFormatPreference: TimeFormatPreference = TimeFormatPreference.SYSTEM,
     val localDataRetention: LocalDataRetention = LocalDataRetention.ONE_YEAR,
     val onboardingCompleted: Boolean = false,
 ) {
@@ -136,7 +151,10 @@ data class UserProfile(
         const val DEFAULT_HEIGHT_CM = 170f
         const val DEFAULT_WEIGHT_KG = 68f
         const val DEFAULT_NOTIFICATION_SOUND_TITLE = "Default notification tone"
-        const val DEFAULT_ALARM_SOUND_TITLE = "Default alarm sound"
+        const val DEFAULT_ALARM_SOUND_TITLE = "Calm Chime (Built-in)"
+        const val DEFAULT_ALARM_VOLUME_PERCENT = 85
+        const val MIN_ALARM_VOLUME_PERCENT = 20
+        const val MAX_ALARM_VOLUME_PERCENT = 100
         val DEFAULT_WAKE_TIME: LocalTime = LocalTime.of(7, 0)
         val DEFAULT_SLEEP_TIME: LocalTime = LocalTime.of(22, 30)
         val DEFAULT_WORK_START: LocalTime = LocalTime.of(9, 0)

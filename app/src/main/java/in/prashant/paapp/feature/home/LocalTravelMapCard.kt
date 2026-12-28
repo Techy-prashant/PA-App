@@ -174,8 +174,9 @@ fun LocalTravelMapCard(
     val hasRealFix = liveLocationState.permissionState.isGranted && liveLocationState.currentLocation != null
 
     val tileSourceConfig = remember { MapTileSourceConfig() }
-    var tileLoadFailed by remember { mutableStateOf(false) }
     var reloadNonce by remember { mutableIntStateOf(0) }
+    var tileLoadFailed by remember { mutableStateOf(false) }
+    var mapInitializing by remember(hasRealFix, reloadNonce) { mutableStateOf(hasRealFix) }
 
     val pulseAlpha by animateFloatAsState(
         targetValue = if (hasRealFix || projected.segments.isNotEmpty()) 1f else 0.65f,
@@ -228,8 +229,28 @@ fun LocalTravelMapCard(
                         tileSourceConfig = tileSourceConfig,
                         reloadNonce = reloadNonce,
                         onUserGesture = { onSetAutoFollow(false) },
-                        onTileLoadStateChanged = { failed -> tileLoadFailed = failed },
+                        onTileLoadStateChanged = { failed ->
+                            mapInitializing = false
+                            tileLoadFailed = failed
+                        },
                     )
+                    if (mapInitializing && !tileLoadFailed) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = PAAppTheme.spacing.md),
+                            shape = CircleShape,
+                            color = PAAppTheme.colors.cardSurface.copy(alpha = 0.90f),
+                            border = BorderStroke(1.dp, mapBorderColor),
+                        ) {
+                            Text(
+                                text = "Loading street tiles…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeInk,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
                 } else {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         drawThemedLocalAreaTerrain(

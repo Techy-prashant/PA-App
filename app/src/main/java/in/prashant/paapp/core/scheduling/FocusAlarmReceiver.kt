@@ -3,11 +3,13 @@ package `in`.prashant.paapp.core.scheduling
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.text.format.DateFormat
 import androidx.core.content.ContextCompat
 import `in`.prashant.paapp.PAApp
 import `in`.prashant.paapp.core.notifications.PAAppNotificationManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class FocusAlarmReceiver : BroadcastReceiver() {
@@ -24,10 +26,15 @@ class FocusAlarmReceiver : BroadcastReceiver() {
                     ACTION_TRIGGER -> {
                         val alarm = app.appContainer.focusAlarmRepository.getAlarm(alarmId)
                         if (alarm != null && alarm.isEnabled) {
+                            val profile = app.appContainer.userProfileRepository.userProfile.first()
+                            val is24Hour = profile.timeFormatPreference.resolveIs24Hour(
+                                DateFormat.is24HourFormat(context.applicationContext),
+                            )
                             app.appContainer.focusAlarmRepository.markAlarmRinging(alarmId)
                             PAAppNotificationManager.showFocusAlarmNotification(
                                 context = context.applicationContext,
                                 alarm = alarm.copy(ringingStartedAtMillis = System.currentTimeMillis()),
+                                is24Hour = is24Hour,
                             )
                             val serviceIntent = FocusAlarmRingingService.startIntent(
                                 context = context.applicationContext,

@@ -38,7 +38,10 @@ data class FocusAlarmEditorUiState(
     val isEditMode: Boolean
         get() = editingId != null
 
-    fun nextOccurrenceLabel(now: ZonedDateTime = ZonedDateTime.now()): String {
+    fun nextOccurrenceLabel(
+        now: ZonedDateTime = ZonedDateTime.now(),
+        is24Hour: Boolean = false,
+    ): String {
         val preview = FocusAlarm(
             id = editingId ?: 0L,
             label = label.ifBlank { "Focus alarm" },
@@ -50,7 +53,7 @@ data class FocusAlarmEditorUiState(
             createdAt = 0L,
             updatedAt = 0L,
         )
-        return FocusAlarmScheduleCalculator.formatNextOccurrence(preview, now)
+        return FocusAlarmScheduleCalculator.formatNextOccurrence(preview, now, is24Hour = is24Hour)
     }
 }
 

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
 import `in`.prashant.paapp.core.data.model.RecurrenceEngine
+import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppMotion
@@ -61,8 +62,7 @@ fun TaskRowCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    val is24Hour = LocalUse24HourFormat.current
     val reducedMotion = rememberPrefersReducedMotion()
     val isOverdue = remember(item, referenceDate, referenceTime) {
         RecurrenceEngine.isItemOverdue(item, referenceDate, referenceTime)

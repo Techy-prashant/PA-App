@@ -59,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
+import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppPrimaryButton
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -85,9 +86,8 @@ fun FocusAlarmEditorBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
-    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    val is24Hour = LocalUse24HourFormat.current
     var showTimePicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.saveSucceeded) {
@@ -206,12 +206,16 @@ fun FocusAlarmEditorBottomSheet(
                             )
                         }
                         Text(
-                            text = FocusAlarmScheduleCalculator.formatAlarmTime(uiState.hour, uiState.minute),
+                            text = FocusAlarmScheduleCalculator.formatAlarmTime(
+                                hour = uiState.hour,
+                                minute = uiState.minute,
+                                is24Hour = is24Hour,
+                            ),
                             style = MaterialTheme.typography.displaySmall.tabularNumbers(),
                             color = PAAppTheme.colors.onAlarmContainer,
                         )
                         PAAppBadgePill(
-                            text = uiState.nextOccurrenceLabel(),
+                            text = uiState.nextOccurrenceLabel(is24Hour = is24Hour),
                             containerColor = PAAppTheme.colors.cardSurface,
                             contentColor = MaterialTheme.colorScheme.onSurface,
                         )

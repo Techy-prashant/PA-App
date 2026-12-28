@@ -74,6 +74,7 @@ import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.design.ActivityTrailIllustration
 import `in`.prashant.paapp.core.design.AdaptiveLayoutContainer
 import `in`.prashant.paapp.core.design.AnimatedProgressArc
+import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppIllustratedEmptyState
 import `in`.prashant.paapp.core.design.PAAppPrimaryButton
@@ -369,7 +370,20 @@ fun ActivityScreen(
                                     )
                                 }
 
-                                if (uiState.sessions.isEmpty()) {
+                                if (uiState.isHistoryLoading) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.large,
+                                        color = PAAppTheme.colors.subtleSurface,
+                                    ) {
+                                        Text(
+                                            text = "Loading saved activity history…",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(PAAppTheme.spacing.md),
+                                        )
+                                    }
+                                } else if (uiState.sessions.isEmpty()) {
                                     PAAppIllustratedEmptyState(
                                         illustration = { ActivityTrailIllustration() },
                                         title = "No recorded activity",
@@ -562,7 +576,22 @@ fun ActivityScreen(
                 }
             }
 
-            if (uiState.sessions.isEmpty()) {
+            if (uiState.isHistoryLoading) {
+                item(key = "activity_loading") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = PAAppTheme.colors.subtleSurface,
+                    ) {
+                        Text(
+                            text = "Loading saved activity history…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(PAAppTheme.spacing.md),
+                        )
+                    }
+                }
+            } else if (uiState.sessions.isEmpty()) {
                 item(key = "activity_empty") {
                     Spacer(modifier = Modifier.height(PAAppTheme.spacing.xxs))
                     PAAppIllustratedEmptyState(
@@ -1017,8 +1046,7 @@ private fun ActivityHistorySessionRow(
     onClick: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = LocalUse24HourFormat.current
     val fmt = remember(is24Hour) {
         SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm a", Locale.getDefault())
     }

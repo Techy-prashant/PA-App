@@ -23,6 +23,7 @@ import `in`.prashant.paapp.core.data.model.ReminderSchedulingMode
 import `in`.prashant.paapp.core.data.model.RepeatType
 import `in`.prashant.paapp.core.data.model.Task
 import `in`.prashant.paapp.core.data.model.TaskOccurrence
+import `in`.prashant.paapp.core.data.model.TimeFormatPreference
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.preferences.UserPreferencesRepository
 import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
@@ -381,7 +382,14 @@ class PAAppBackupDataManager(
         put("activityPreferences", JSONArray(p.activityPreferences.map { it.name }))
         put("plannerNotificationsEnabled", p.plannerNotificationsEnabled)
         put("plannerNotificationType", p.plannerNotificationType.name)
+        p.plannerNotificationSoundUri?.let { put("plannerNotificationSoundUri", it) }
+        put("plannerNotificationSoundTitle", p.plannerNotificationSoundTitle)
         put("alarmNotificationsEnabled", p.alarmNotificationsEnabled)
+        p.alarmSoundUri?.let { put("alarmSoundUri", it) }
+        put("alarmSoundTitle", p.alarmSoundTitle)
+        put("alarmVolumePercent", p.alarmVolumePercent)
+        put("alarmVibrationEnabled", p.alarmVibrationEnabled)
+        put("timeFormatPreference", p.timeFormatPreference.name)
         put("localDataRetention", p.localDataRetention.name)
     }
 
@@ -393,8 +401,10 @@ class PAAppBackupDataManager(
             .let { name -> DailyGoalType.entries.find { it.name == name } ?: DailyGoalType.STEPS }
         val plannerType = obj.optString("plannerNotificationType", PlannerNotificationType.GENTLE_BANNER.name)
             .let { name -> PlannerNotificationType.entries.find { it.name == name } ?: PlannerNotificationType.GENTLE_BANNER }
-        val retention = obj.optString("localDataRetention", LocalDataRetention.ONE_YEAR.name)
-            .let { name -> LocalDataRetention.entries.find { it.name == name } ?: LocalDataRetention.ONE_YEAR }
+        val timeFormat = obj.optString("timeFormatPreference", TimeFormatPreference.SYSTEM.name)
+            .let { name -> TimeFormatPreference.entries.find { it.name == name } ?: TimeFormatPreference.SYSTEM }
+        val alarmVolume = obj.optInt("alarmVolumePercent", UserProfile.DEFAULT_ALARM_VOLUME_PERCENT)
+            .coerceIn(UserProfile.MIN_ALARM_VOLUME_PERCENT, UserProfile.MAX_ALARM_VOLUME_PERCENT)
 
         val activeDays = mutableSetOf<DayOfWeek>()
         obj.optJSONArray("activeWeekDays")?.let { arr ->
@@ -439,8 +449,24 @@ class PAAppBackupDataManager(
             activityPreferences = actPrefs,
             plannerNotificationsEnabled = obj.optBoolean("plannerNotificationsEnabled", true),
             plannerNotificationType = plannerType,
+            plannerNotificationSoundUri = if (obj.has("plannerNotificationSoundUri") && !obj.isNull("plannerNotificationSoundUri")) {
+                obj.getString("plannerNotificationSoundUri")
+            } else {
+                null
+            },
+            plannerNotificationSoundTitle = obj.optString("plannerNotificationSoundTitle", UserProfile.DEFAULT_NOTIFICATION_SOUND_TITLE),
             alarmNotificationsEnabled = obj.optBoolean("alarmNotificationsEnabled", true),
-            localDataRetention = retention,
+            alarmSoundUri = if (obj.has("alarmSoundUri") && !obj.isNull("alarmSoundUri")) {
+                obj.getString("alarmSoundUri")
+            } else {
+                null
+            },
+            alarmSoundTitle = obj.optString("alarmSoundTitle", UserProfile.DEFAULT_ALARM_SOUND_TITLE),
+            alarmVolumePercent = alarmVolume,
+            alarmVibrationEnabled = obj.optBoolean("alarmVibrationEnabled", true),
+            timeFormatPreference = timeFormat,
+            localDataRetention = obj.optString("localDataRetention", LocalDataRetention.ONE_YEAR.name)
+                .let { name -> LocalDataRetention.entries.find { it.name == name } ?: LocalDataRetention.ONE_YEAR },
             onboardingCompleted = true,
         )
     }

@@ -156,12 +156,12 @@ class HomeDashboardAndProfileSettingsTest {
         composeRule.onNodeWithText("Update profile").performScrollTo().performClick()
 
         // Switch to Alerts & Sound tab and configure Planner notification type
-        composeRule.onNodeWithText("Alerts & Sound").performClick()
+        composeRule.onNodeWithText("Alerts & Sound").performScrollTo().performClick()
         composeRule.onNodeWithText("Priority ping").performScrollTo().performClick()
         composeRule.onNodeWithText("Alarm notification").assertIsDisplayed()
 
         // Switch to Access & Data tab and select 2 years retention
-        composeRule.onNodeWithText("Access & Data").performClick()
+        composeRule.onNodeWithText("Access & Data").performScrollTo().performClick()
         composeRule.onNodeWithText("2 years").performScrollTo().performClick()
 
         runBlocking {

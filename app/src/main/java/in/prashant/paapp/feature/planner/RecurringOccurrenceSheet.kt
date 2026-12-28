@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
 import `in`.prashant.paapp.core.data.model.RecurrenceEngine
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
+import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppTheme
 import java.time.Instant
@@ -76,8 +77,7 @@ fun RecurringOccurrenceSheet(
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val context = LocalContext.current
-    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    val is24Hour = LocalUse24HourFormat.current
 
     var showRescheduleDatePicker by remember { mutableStateOf(false) }
     var showRescheduleTimePicker by remember { mutableStateOf(false) }

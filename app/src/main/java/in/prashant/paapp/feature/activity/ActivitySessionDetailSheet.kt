@@ -52,6 +52,7 @@ import `in`.prashant.paapp.core.data.model.ActivitySessionWithRoute
 import `in`.prashant.paapp.core.data.model.ActivityType
 import `in`.prashant.paapp.core.data.model.TravelMapProjector
 import `in`.prashant.paapp.core.data.model.TravelSegment
+import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.tabularNumbers
@@ -69,8 +70,7 @@ fun ActivitySessionDetailSheet(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = LocalUse24HourFormat.current
     val timePattern = if (is24Hour) "HH:mm" else "h:mm a"
     val timeFmt = remember(timePattern) { SimpleDateFormat(timePattern, Locale.getDefault()) }
     val dateFmt = remember { SimpleDateFormat("EEE, MMM d, yyyy", Locale.getDefault()) }

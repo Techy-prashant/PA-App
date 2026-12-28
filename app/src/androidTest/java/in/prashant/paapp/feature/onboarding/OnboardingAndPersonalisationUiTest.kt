@@ -194,12 +194,16 @@ class OnboardingAndPersonalisationUiTest {
             }
         }
 
-        // Wait for Step 1: Welcome
+        // Wait for Step 1: Welcome — verify offline privacy reader & local-first notice
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Your calm daily companion")
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
+        composeRule.onNodeWithText("Privacy Policy").performClick()
+        composeRule.onNodeWithText("Local-first by default").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").performClick()
+
         composeRule.onNodeWithText("What should we call you? (optional)").performTextInput("Prashant")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Get started").performClick()

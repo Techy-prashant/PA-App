@@ -65,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
 import `in`.prashant.paapp.core.data.model.RepeatType
+import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.design.PAAppPrimaryButton
 import `in`.prashant.paapp.core.design.PAAppSecondaryButton
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -107,9 +108,8 @@ fun TaskEditorBottomSheet(
     var showDatePicker by remember { mutableStateOf(false) }
     var showEndDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val locale = LocalLocale.current.platformLocale
-    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    val is24Hour = LocalUse24HourFormat.current
     val today = remember { LocalDate.now() }
 
     ModalBottomSheet(

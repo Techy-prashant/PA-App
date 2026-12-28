@@ -6,8 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import `in`.prashant.paapp.MainActivity
@@ -133,15 +135,17 @@ object PAAppNotificationManager {
             PlannerNotificationType.QUIET_BADGE -> NotificationCompat.PRIORITY_LOW
         }
 
+        val is24Hour = userProfile.timeFormatPreference.resolveIs24Hour(DateFormat.is24HourFormat(context))
         val timeFormatted = FocusAlarmScheduleCalculator.formatAlarmTime(
             reminder.scheduledTime.hour,
             reminder.scheduledTime.minute,
+            is24Hour = is24Hour,
         )
         val contentText = reminder.description?.takeIf { it.isNotBlank() }
             ?: "Scheduled for $timeFormatted"
 
         val builder = NotificationCompat.Builder(context, REMINDERS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_paapp)
             .setContentTitle(reminder.title)
             .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
@@ -155,7 +159,11 @@ object PAAppNotificationManager {
             .addAction(0, "Dismiss", dismissPi)
 
         if (!isSilent && !userProfile.plannerNotificationSoundUri.isNullOrBlank()) {
-            runCatching { Uri.parse(userProfile.plannerNotificationSoundUri) }.getOrNull()?.let { uri ->
+            RingtonePickerHelper.resolvePlaybackUri(
+                context = context,
+                uriString = userProfile.plannerNotificationSoundUri,
+                fallbackType = RingtoneManager.TYPE_NOTIFICATION,
+            )?.let { uri ->
                 builder.setSound(uri)
             }
         }
@@ -166,12 +174,11 @@ object PAAppNotificationManager {
         }
     }
 
-    @SuppressLint("MissingPermission")
-    fun showFocusAlarmNotification(
+    fun buildFocusAlarmNotification(
         context: Context,
         alarm: FocusAlarm,
-    ) {
-        if (!PermissionStatusHelper.hasNotificationsPermission(context)) return
+        is24Hour: Boolean = DateFormat.is24HourFormat(context),
+    ): android.app.Notification {
         ensureChannels(context)
 
         val fullScreenIntent = Intent(context, FocusAlarmRingingActivity::class.java).apply {
@@ -210,9 +217,13 @@ object PAAppNotificationManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val timeText = FocusAlarmScheduleCalculator.formatAlarmTime(alarm.hour, alarm.minute)
+        val timeText = FocusAlarmScheduleCalculator.formatAlarmTime(
+            hour = alarm.hour,
+            minute = alarm.minute,
+            is24Hour = is24Hour,
+        )
         val builder = NotificationCompat.Builder(context, FOCUS_ALARMS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_paapp)
             .setContentTitle(alarm.label)
             .setContentText("Focus alarm · $timeText")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -220,6 +231,7 @@ object PAAppNotificationManager {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
             .setContentIntent(fullScreenPi)
             .addAction(0, "Snooze ${alarm.snoozeDurationMinutes}m", snoozePi)
             .addAction(0, "Dismiss", dismissPi)
@@ -236,9 +248,22 @@ object PAAppNotificationManager {
             builder.setFullScreenIntent(fullScreenPi, true)
         }
 
+        return builder.build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showFocusAlarmNotification(
+        context: Context,
+        alarm: FocusAlarm,
+        is24Hour: Boolean = DateFormat.is24HourFormat(context),
+    ) {
+        if (!PermissionStatusHelper.hasNotificationsPermission(context)) return
         runCatching {
             NotificationManagerCompat.from(context)
-                .notify(PendingIntentIds.alarmNotificationId(alarm.id), builder.build())
+                .notify(
+                    PendingIntentIds.alarmNotificationId(alarm.id),
+                    buildFocusAlarmNotification(context, alarm, is24Hour),
+                )
         }
     }
 
@@ -299,7 +324,7 @@ object PAAppNotificationManager {
         }
 
         return NotificationCompat.Builder(context, ACTIVITY_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_paapp)
             .setContentTitle("${session.activityType.label} session active")
             .setContentText(statusText)
             .setOngoing(!isPaused)

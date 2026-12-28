@@ -160,3 +160,14 @@
   - Introduce `PAAppWidthClass` (`COMPACT`, `MEDIUM`, `EXPANDED`, `isShortLandscape`) via `AdaptiveLayout.kt` to adapt Home, Planner, Activity, Onboarding, and `SignatureBottomDock` (`460.dp` capped dock) for phones, landscape, foldables, and tablets without altering the approved frozen theme or three-tab bottom navigation.
   - Enable R8 code & resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`) with explicit `proguard-rules.pro` rules, produce unsigned release APK/AAB verification artifacts (`context/RELEASE_READINESS.md`), and publish an evidence-only `context/DEVICE_COMPATIBILITY_MATRIX.md` separating verified emulator/test checks from unverified physical-hardware targets.
 - **Rationale:** Ensures truthful privacy disclosures, portable user data ownership, responsive multi-form-factor usability, zero lint errors/warnings, and transparent Google Play / physical-device readiness without inventing unverified claims or external accounts.
+
+---
+
+### DEC-016 — Branding Assets, SplashScreen API, Audible Alarm Controls & Time Format Completeness
+- **Date:** 2026-12-28
+- **Status:** Approved / Implemented
+- **Decision:**
+  - Upgrade PA-App branding with an original geometric time-orbit emblem (`Warm Cream #F8F5EC`, `Periwinkle #777DE8`, `Teal #247E78`, `Lime #D8F16A`, `Tangerine #F16A43`), Android 13+ `<monochrome>` themed icon (`ic_launcher_monochrome.xml`), legacy `mdpi`–`xxxhdpi` PNGs, monochrome notification small icon `ic_stat_paapp.xml`, and `androidx.core:core-splashscreen:1.2.0` (`Theme.PAApp.Starting`) holding cleanly until DataStore `AppThemeUiState.Ready` loads.
+  - Synthesize three original `.wav` chimes (`pa_chime_calm`, `pa_chime_bright`, `pa_pulse_focus`) in `res/raw/`, implement `FocusAlarmAudioPolicy` so alarms never bypass Android Total Silence DND, Priority DND disallows-alarms, or muted `STREAM_ALARM` volume, and add persisted `alarmVolumePercent` (`20%–100%`) + `alarmVibrationEnabled` + transient `AudioFocusRequest` playback in `FocusAlarmRingingService` and Settings `Alerts & Sound`.
+  - Add persisted `TimeFormatPreference` (`SYSTEM | HOUR_12 | HOUR_24`) via `LocalUse24HourFormat` across every composable screen/sheet, notification, and `FocusAlarmScheduleCalculator`; expose `ActivityPreference` toggles inside Settings `You & Goals`; add lightweight loading states across Activity history init, MapLibre tile init, and JSON backup operations; and surface offline `LegalDocumentDialog` inside Onboarding Step 1 & Step 5 with `ON_RESUME` permission refresh.
+- **Rationale:** Completes every visible user-facing control honestly without redesigning the approved UI or falsely declaring physical-device / Play release readiness while a phone has not been paired yet.

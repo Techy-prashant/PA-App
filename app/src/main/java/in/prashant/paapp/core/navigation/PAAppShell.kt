@@ -1,5 +1,6 @@
 package `in`.prashant.paapp.core.navigation
 
+import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -32,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +64,7 @@ import androidx.navigation.compose.rememberNavController
 import `in`.prashant.paapp.core.common.QuickCreateOption
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.PAAppBadgePill
+import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
 import `in`.prashant.paapp.core.di.AppContainer
@@ -195,6 +198,11 @@ fun PAAppShell(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val systemIs24Hour = DateFormat.is24HourFormat(context)
+    val is24HourFormat = homeUiState.userProfile.timeFormatPreference.resolveIs24Hour(systemIs24Hour)
+
+    CompositionLocalProvider(LocalUse24HourFormat provides is24HourFormat) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -218,14 +226,13 @@ fun PAAppShell(
             modifier = Modifier.fillMaxSize(),
         ) {
             composable(TopLevelDestination.HOME.route) {
-                val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
-                val context = LocalContext.current
+                val homeContext = LocalContext.current
                 HomeScreen(
                     uiState = homeUiState,
                     currentThemeMode = currentThemeMode,
                     onThemeModeSelected = onThemeModeSelected,
                     onSaveProfileEdits = homeViewModel::updateProfile,
-                    onRefreshLocalContext = { homeViewModel.refreshLocalContext(context) },
+                    onRefreshLocalContext = { homeViewModel.refreshLocalContext(homeContext) },
                     onStartLocationUpdates = homeViewModel::startLocationUpdates,
                     onStopLocationUpdates = homeViewModel::stopLocationUpdates,
                     onSetMapAutoFollow = homeViewModel::setMapAutoFollow,
@@ -476,6 +483,7 @@ fun PAAppShell(
             onConfirmDelete = focusAlarmEditorViewModel::confirmDeleteAlarm,
             onDismiss = { showFocusAlarmEditor = false },
         )
+    }
     }
 }
 

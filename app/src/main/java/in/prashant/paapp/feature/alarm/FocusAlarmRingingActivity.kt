@@ -2,6 +2,7 @@ package `in`.prashant.paapp.feature.alarm
 
 import android.os.Build
 import android.os.Bundle
+import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,10 +15,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Check
@@ -35,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +48,7 @@ import `in`.prashant.paapp.PAApp
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.RecurrenceEngine
+import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
@@ -72,10 +79,16 @@ class FocusAlarmRingingActivity : ComponentActivity() {
         setContent {
             val themeMode by container.userPreferencesRepository.themeMode
                 .collectAsStateWithLifecycle(initialValue = ThemeMode.SYSTEM)
+            val userProfile by container.userProfileRepository.userProfile
+                .collectAsStateWithLifecycle(initialValue = UserProfile())
             val allAlarms by container.focusAlarmRepository.observeAllAlarms()
                 .collectAsStateWithLifecycle(initialValue = emptyList())
             val alarm = allAlarms.firstOrNull { it.id == alarmId }
             val scope = rememberCoroutineScope()
+            val context = LocalContext.current
+            val is24Hour = userProfile.timeFormatPreference.resolveIs24Hour(
+                DateFormat.is24HourFormat(context),
+            )
 
             LaunchedEffect(allAlarms, alarmId) {
                 if (alarmId <= 0L) finish()
@@ -84,6 +97,7 @@ class FocusAlarmRingingActivity : ComponentActivity() {
             PAAppTheme(themeMode = themeMode) {
                 FocusAlarmRingingScreen(
                     alarm = alarm,
+                    is24Hour = is24Hour,
                     onSnooze = {
                         scope.launch {
                             FocusAlarmRingingService.stop(this@FocusAlarmRingingActivity)
@@ -118,17 +132,22 @@ fun FocusAlarmRingingScreen(
     onSnooze: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    is24Hour: Boolean = false,
 ) {
     WarmEditorialBackdrop(modifier = modifier) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(PAAppTheme.spacing.screenHorizontal),
             contentAlignment = Alignment.Center,
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.lg),
             ) {
@@ -158,8 +177,13 @@ fun FocusAlarmRingingScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = alarm?.let { FocusAlarmScheduleCalculator.formatAlarmTime(it.hour, it.minute) }
-                            ?: "Focus time",
+                        text = alarm?.let {
+                            FocusAlarmScheduleCalculator.formatAlarmTime(
+                                hour = it.hour,
+                                minute = it.minute,
+                                is24Hour = is24Hour,
+                            )
+                        } ?: "Focus time",
                         style = MaterialTheme.typography.displayMedium.tabularNumbers(),
                         color = MaterialTheme.colorScheme.onBackground,
                     )

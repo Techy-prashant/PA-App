@@ -4,27 +4,36 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Warm cream rounded badge inside adaptive icon safe zone -->
+    <!-- Warm cream central dial well inside the 66dp adaptive safe zone -->
     <path
         android:fillColor="#F8F5EC"
         android:pathData="M54,28A26,26 0 1,1 53.99,28Z" />
-    <!-- Clock / activity ring arc -->
+    <!-- Top tangerine 12 o'clock focus beat dot -->
+    <path
+        android:fillColor="#F16A43"
+        android:pathData="M54,34A2.5,2.5 0 1,1 53.99,34Z" />
+    <!-- Teal time & movement orbit arc starting cleanly clockwise after gap -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,36A18,18 0 1,1 38.4,63"
-        android:strokeWidth="5"
+        android:pathData="M60.9,38.4A17,17 0 1,1 40.3,64.2"
+        android:strokeWidth="4.6"
         android:strokeColor="#247E78"
         android:strokeLineCap="round" />
-    <!-- Clock hands / check pulse -->
+    <!-- Crisp charcoal schedule & compass hands -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,43V54L62,59"
-        android:strokeWidth="4.5"
+        android:pathData="M54,43.5V54L62.5,58.5"
+        android:strokeWidth="4.2"
         android:strokeColor="#1B1C1E"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
-    <!-- Lime accent dot -->
+    <!-- High-energy Lime trail waypoint dot -->
     <path
         android:fillColor="#D8F16A"
-        android:pathData="M39,65A4.5,4.5 0 1,1 38.99,65Z" />
+        android:pathData="M40.3,64.2A4.8,4.8 0 1,1 40.29,64.2Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M40.3,64.2A4.8,4.8 0 1,1 40.29,64.2Z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#1B1C1E" />
 </vector>

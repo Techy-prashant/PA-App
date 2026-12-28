@@ -1,29 +1,28 @@
 package `in`.prashant.paapp.core.scheduling
 
-import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import `in`.prashant.paapp.PAApp
 import `in`.prashant.paapp.R
 import `in`.prashant.paapp.core.data.model.FocusAlarm
-import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.PendingIntentIds
 import `in`.prashant.paapp.core.notifications.PAAppNotificationManager
 import `in`.prashant.paapp.core.permissions.RingtonePickerHelper
-import `in`.prashant.paapp.feature.alarm.FocusAlarmRingingActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,7 +34,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Short-lived foreground service active only while a Focus Alarm is actively ringing.
- * Respects user alarm sound & notification preferences and stops immediately on Snooze,
+ * Respects user alarm sound, volume, vibration, notification preferences, and Android DND
+ * rules without bypassing Total Silence or device alarm mute, and stops cleanly on Snooze,
  * Dismiss, or the 90-second safety timeout.
  */
 class FocusAlarmRingingService : Service() {
@@ -44,6 +44,8 @@ class FocusAlarmRingingService : Service() {
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private var timeoutJob: Job? = null
+    private var fadeJob: Job? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -72,17 +74,24 @@ class FocusAlarmRingingService : Service() {
                 return@launch
             }
 
-            // Refresh notification with rich title/snooze/dismiss actions
-            updateForegroundNotification(alarm)
+            val is24Hour = profile?.timeFormatPreference?.resolveIs24Hour(
+                DateFormat.is24HourFormat(this@FocusAlarmRingingService),
+            ) ?: DateFormat.is24HourFormat(this@FocusAlarmRingingService)
 
-            val canPlayAlert = profile == null ||
-                (profile.notificationsEnabled && profile.alarmNotificationsEnabled)
-            val soundUriString = profile?.alarmSoundUri
+            updateForegroundNotification(alarm, is24Hour)
 
-            if (canPlayAlert && soundUriString != RingtonePickerHelper.SILENT_SENTINEL) {
-                startAlarmAudio(soundUriString)
+            val decision = FocusAlarmAudioPolicy.evaluateForDevice(
+                context = this@FocusAlarmRingingService,
+                profile = profile,
+            )
+
+            if (decision.shouldPlaySound) {
+                startAlarmAudio(
+                    uriString = profile?.alarmSoundUri,
+                    targetGain = decision.effectiveGain,
+                )
             }
-            if (canPlayAlert) {
+            if (decision.shouldVibrate) {
                 startVibration()
             }
 
@@ -100,13 +109,14 @@ class FocusAlarmRingingService : Service() {
 
     private fun promoteToForeground(alarmId: Long) {
         val placeholder = NotificationCompat.Builder(this, PAAppNotificationManager.FOCUS_ALARMS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_paapp)
             .setContentTitle("Focus alarm")
             .setContentText("Ringing")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .build()
 
         val notifId = PendingIntentIds.alarmNotificationId(alarmId)
@@ -122,53 +132,15 @@ class FocusAlarmRingingService : Service() {
         }
     }
 
-    private fun updateForegroundNotification(alarm: FocusAlarm) {
-        val fullScreenIntent = Intent(this, FocusAlarmRingingActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            data = Uri.parse("paapp://alarm/${alarm.id}/ringing")
-            putExtra(PAAppNotificationManager.EXTRA_ALARM_ID, alarm.id)
-        }
-        val fullScreenPi = PendingIntent.getActivity(
-            this,
-            PendingIntentIds.alarmTriggerRequestCode(alarm.id),
-            fullScreenIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    private fun updateForegroundNotification(
+        alarm: FocusAlarm,
+        is24Hour: Boolean,
+    ) {
+        val notif = PAAppNotificationManager.buildFocusAlarmNotification(
+            context = this,
+            alarm = alarm,
+            is24Hour = is24Hour,
         )
-        val snoozePi = PendingIntent.getBroadcast(
-            this,
-            PendingIntentIds.alarmActionRequestCode(alarm.id, 1),
-            Intent(this, FocusAlarmReceiver::class.java).apply {
-                action = FocusAlarmReceiver.ACTION_SNOOZE
-                data = Uri.parse("paapp://alarm/${alarm.id}/snooze")
-                putExtra(PAAppNotificationManager.EXTRA_ALARM_ID, alarm.id)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val dismissPi = PendingIntent.getBroadcast(
-            this,
-            PendingIntentIds.alarmActionRequestCode(alarm.id, 2),
-            Intent(this, FocusAlarmReceiver::class.java).apply {
-                action = FocusAlarmReceiver.ACTION_DISMISS
-                data = Uri.parse("paapp://alarm/${alarm.id}/dismiss")
-                putExtra(PAAppNotificationManager.EXTRA_ALARM_ID, alarm.id)
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val timeText = FocusAlarmScheduleCalculator.formatAlarmTime(alarm.hour, alarm.minute)
-        val notif = NotificationCompat.Builder(this, PAAppNotificationManager.FOCUS_ALARMS_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(alarm.label)
-            .setContentText("Focus alarm · $timeText")
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setOngoing(true)
-            .setContentIntent(fullScreenPi)
-            .addAction(0, "Snooze ${alarm.snoozeDurationMinutes}m", snoozePi)
-            .addAction(0, "Dismiss", dismissPi)
-            .build()
-
         val notifId = PendingIntentIds.alarmNotificationId(alarm.id)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
@@ -182,30 +154,77 @@ class FocusAlarmRingingService : Service() {
         }
     }
 
-    private fun startAlarmAudio(uriString: String?) {
+    private fun startAlarmAudio(
+        uriString: String?,
+        targetGain: Float,
+    ) {
         stopAudioAndVibration()
-        val uri = uriString?.takeIf { it.isNotBlank() }?.let {
-            runCatching { Uri.parse(it) }.getOrNull()
-        } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            ?: return
+        val requestedUri = RingtonePickerHelper.resolvePlaybackUri(
+            context = this,
+            uriString = uriString,
+            fallbackType = RingtoneManager.TYPE_ALARM,
+        ) ?: return
 
-        runCatching {
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
-                setDataSource(this@FocusAlarmRingingService, uri)
-                isLooping = true
-                prepare()
-                start()
+        val alarmAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (am != null) {
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(alarmAttrs)
+                .build()
+            audioFocusRequest = req
+            am.requestAudioFocus(req)
+        }
+
+        val fallbackUri = RingtonePickerHelper.rawResourceUri(
+            this,
+            RingtonePickerHelper.builtInTones.first().rawResId,
+        )
+
+        val player = startMediaPlayerWithUri(requestedUri, alarmAttrs, targetGain)
+            ?: if (requestedUri != fallbackUri) {
+                startMediaPlayerWithUri(fallbackUri, alarmAttrs, targetGain)
+            } else {
+                null
             }
-            mediaPlayer = player
+
+        mediaPlayer = player
+        if (player == null) {
+            abandonAudioFocus()
+        } else {
+            fadeJob?.cancel()
+            fadeJob = serviceScope.launch {
+                val steps = 6
+                val startGain = (targetGain * 0.25f).coerceAtMost(targetGain)
+                for (step in 1..steps) {
+                    val activePlayer = mediaPlayer ?: break
+                    val frac = step / steps.toFloat()
+                    val v = startGain + (targetGain - startGain) * frac
+                    runCatching { activePlayer.setVolume(v, v) }
+                    delay(250L)
+                }
+            }
         }
     }
+
+    private fun startMediaPlayerWithUri(
+        uri: android.net.Uri,
+        attributes: AudioAttributes,
+        targetGain: Float,
+    ): MediaPlayer? = runCatching {
+        val initialVol = (targetGain * 0.25f).coerceAtMost(targetGain)
+        MediaPlayer().apply {
+            setAudioAttributes(attributes)
+            setDataSource(this@FocusAlarmRingingService, uri)
+            setVolume(initialVol, initialVol)
+            isLooping = true
+            prepare()
+            start()
+        }
+    }.getOrNull()
 
     private fun startVibration() {
         val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -221,7 +240,16 @@ class FocusAlarmRingingService : Service() {
         }
     }
 
+    private fun abandonAudioFocus() {
+        val req = audioFocusRequest ?: return
+        audioFocusRequest = null
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        runCatching { am?.abandonAudioFocusRequest(req) }
+    }
+
     private fun stopAudioAndVibration() {
+        fadeJob?.cancel()
+        fadeJob = null
         runCatching {
             mediaPlayer?.let { player ->
                 if (player.isPlaying) player.stop()
@@ -229,6 +257,7 @@ class FocusAlarmRingingService : Service() {
             }
         }
         mediaPlayer = null
+        abandonAudioFocus()
         runCatching { vibrator?.cancel() }
         vibrator = null
     }

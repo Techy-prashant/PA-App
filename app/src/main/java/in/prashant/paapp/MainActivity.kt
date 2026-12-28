@@ -6,13 +6,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.prashant.paapp.core.design.PAAppTheme
+import `in`.prashant.paapp.core.design.ThemeMode
+import `in`.prashant.paapp.core.design.WarmEditorialBackdrop
 import `in`.prashant.paapp.core.navigation.PAAppShell
 import `in`.prashant.paapp.core.navigation.TopLevelDestination
 import `in`.prashant.paapp.core.notifications.PAAppNotificationManager
@@ -32,7 +41,11 @@ class MainActivity : ComponentActivity() {
     private var deepLinkDestination by mutableStateOf<TopLevelDestination?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splashScreen.setKeepOnScreenCondition {
+            mainViewModel.themeState.value is AppThemeUiState.Loading
+        }
         enableEdgeToEdge()
         deepLinkDestination = extractDestination(intent)
 
@@ -45,7 +58,16 @@ class MainActivity : ComponentActivity() {
 
             when (val currentState = themeState) {
                 AppThemeUiState.Loading -> {
-                    // Wait for persisted DataStore theme and onboarding status before composing.
+                    PAAppTheme(themeMode = ThemeMode.SYSTEM) {
+                        WarmEditorialBackdrop(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
                 }
                 is AppThemeUiState.Ready -> {
                     PAAppTheme(themeMode = currentState.themeMode) {

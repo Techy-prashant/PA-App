@@ -58,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,7 +77,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
+import `in`.prashant.paapp.core.privacy.LegalDocumentDialog
 import `in`.prashant.paapp.core.data.model.ActivityPreference
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.PersonalGoal
@@ -449,6 +454,8 @@ private fun WelcomeStepContent(
                 }
             }
         }
+
+        OnboardingLegalFooterRow()
     }
 
     if (showGallery) {
@@ -819,12 +826,27 @@ private fun PermissionsStepContent(
     onExactAlarmsStatusChanged: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(Unit) {
+    fun refreshSnapshot() {
         val snapshot = PermissionStatusHelper.snapshot(context)
         onNotificationsStatusChanged(snapshot.notificationsGranted)
         onActivityStatusChanged(snapshot.activityRecognitionGranted)
         onExactAlarmsStatusChanged(snapshot.exactAlarmsGranted)
+    }
+
+    LaunchedEffect(Unit) {
+        refreshSnapshot()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshSnapshot()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val notificationsLauncher = rememberLauncherForActivityResult(
@@ -840,8 +862,9 @@ private fun PermissionsStepContent(
     }
 
     val locationLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants.values.any { it }
         if (!granted) {
             onRouteTrackingChanged(false)
         }
@@ -935,7 +958,12 @@ private fun PermissionsStepContent(
                         onCheckedChange = { enabled ->
                             onRouteTrackingChanged(enabled)
                             if (enabled && !PermissionStatusHelper.hasLocationPermission(context)) {
-                                locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                locationLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                    ),
+                                )
                             }
                         },
                     )
@@ -958,6 +986,36 @@ private fun PermissionsStepContent(
                     }
                 }
             },
+        )
+
+        OnboardingLegalFooterRow()
+    }
+}
+
+@Composable
+private fun OnboardingLegalFooterRow() {
+    var activeLegalTitle by remember { mutableStateOf<String?>(null) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = { activeLegalTitle = "Privacy Policy" }) {
+            Text("Privacy Policy")
+        }
+        Text(
+            text = "·",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { activeLegalTitle = "Terms of Use" }) {
+            Text("Terms of Use")
+        }
+    }
+    val openTitle = activeLegalTitle
+    if (openTitle != null) {
+        LegalDocumentDialog(
+            title = openTitle,
+            onDismiss = { activeLegalTitle = null },
         )
     }
 }

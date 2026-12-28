@@ -88,3 +88,14 @@
 - Documented `context/DEVICE_COMPATIBILITY_MATRIX.md` and `context/RELEASE_READINESS.md`; verified `46/46` unit tests, `26/26` instrumentation tests, `0` lint errors/warnings, debug APK, release R8 APK, release `.aab`, and emulator visual checks across portrait, landscape, expanded tablet viewport, `1.5x` font scale, and dark mode.
 
 **Acceptance Criteria:** All local automated tests, R8 release builds/bundles, lint, backup hardening, Privacy Centre workflows, and responsive emulator layouts pass; remaining owner blockers (`[TODO]` privacy URL/email, release signing key, and physical hardware/Play Console checks) are transparently recorded.
+
+---
+
+## Final Polish: Brand Identity, Alarm Audio Completeness & Physical Device Readiness
+**Status:** Verified locally on `Medium_Phone_API_37.0`; physical Wi-Fi ADB validation & Play release blockers remain awaiting owner action
+**Objective:** Close out production-readiness gaps discovered during final codebase audit without redesigning the approved UI or architecture.
+- Replaced placeholder launcher artwork with PA-App adaptive icon (`mipmap-anydpi` with Warm Cream/Periwinkle/Teal/Lime/Tangerine emblem), Android 13+ `ic_launcher_monochrome.xml`, legacy `mdpi`–`xxxhdpi` PNGs, crisp monochrome notification icon `ic_stat_paapp.xml`, and official `androidx.core:core-splashscreen:1.2.0` (`Theme.PAApp.Starting`).
+- Added three original synthesized chime `.wav` resources (`pa_chime_calm`, `pa_chime_bright`, `pa_pulse_focus`), `FocusAlarmAudioPolicy` (DND Total Silence, Priority category alarms, and muted stream checks), `AudioFocusRequest`, fade-in `MediaPlayer` alarm playback, volume slider (`20%–100%`), vibration toggle, and unified `Settings -> Alerts & Sound` chips & previews.
+- Added user-configurable `TimeFormatPreference` (`System | 12h | 24h`) via `LocalUse24HourFormat` across every clock, alarm, reminder, task, and session timestamp; exposed `ActivityPreference` editing in `You & Goals`; and added lightweight loading feedback across startup splash, Activity Room initial load, MapLibre tile initialization, and backup export/import/wipe operations.
+- Added offline `Privacy Policy` & `Terms of Use` access in Onboarding Step 1 and Step 5 via shared `LegalDocumentDialog` and live `ON_RESUME` permission refresh + multi-location opt-in in Step 5.
+- Updated `DEVICE_COMPATIBILITY_MATRIX.md`, `RELEASE_READINESS.md`, `TECHNICAL_ARCHITECTURE.md`, and `DECISIONS_LOG.md` (`DEC-016`); verified Mac `adb` readiness and prepared physical-device Wi-Fi pairing & 20-point validation guide.

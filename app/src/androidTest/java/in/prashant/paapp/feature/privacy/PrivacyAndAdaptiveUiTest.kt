@@ -197,4 +197,27 @@ class PrivacyAndAdaptiveUiTest {
         composeRule.onNodeWithText("ACHIEVED").assertIsDisplayed()
         composeRule.onNodeWithText("Adaptive check task").assertIsDisplayed()
     }
+
+    @Test
+    fun personalisationControls_timeFormatAndBuiltInAlarmTone_persistAcrossSettings() {
+        composeRule.setContent {
+            PAAppTheme(themeMode = ThemeMode.LIGHT) {
+                PAAppShell(
+                    appContainer = container,
+                    currentThemeMode = ThemeMode.LIGHT,
+                    onThemeModeSelected = {},
+                    onReplayOnboarding = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Profile and settings").performClick()
+        composeRule.onNodeWithText("24h").performScrollTo().performClick()
+
+        composeRule.onNodeWithText("Alerts & Sound").performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription("Alarm tone: Morning Bell").performScrollTo().performClick()
+        composeRule.onNodeWithText("Morning Bell (Built-in)").assertIsDisplayed()
+        composeRule.onNodeWithText("85%").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Vibrate while ringing").performScrollTo().assertIsDisplayed()
+    }
 }

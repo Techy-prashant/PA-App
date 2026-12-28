@@ -2,7 +2,6 @@ package `in`.prashant.paapp.feature.profile
 
 import android.Manifest
 import android.app.Activity
-import android.media.Ringtone
 import android.media.RingtoneManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -57,6 +56,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -85,16 +85,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import `in`.prashant.paapp.core.data.model.ActivityPreference
 import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.data.model.LocalDataRetention
 import `in`.prashant.paapp.core.data.model.LocationPermissionState
 import `in`.prashant.paapp.core.data.model.PlannerNotificationType
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
+import `in`.prashant.paapp.core.data.model.TimeFormatPreference
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
 import `in`.prashant.paapp.core.design.AvatarGalleryDialog
@@ -107,7 +109,9 @@ import `in`.prashant.paapp.core.design.UserAvatarView
 import `in`.prashant.paapp.core.design.tabularNumbers
 import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
 import `in`.prashant.paapp.core.permissions.RingtonePickerHelper
+import `in`.prashant.paapp.core.permissions.SoundPreviewHandle
 import `in`.prashant.paapp.core.privacy.BackupParseResult
+import `in`.prashant.paapp.core.privacy.LegalDocumentDialog
 import `in`.prashant.paapp.core.privacy.PAAppBackupDataManager
 import `in`.prashant.paapp.core.privacy.PAAppLegalContent
 import `in`.prashant.paapp.core.privacy.ParsedPAAppBackup
@@ -144,7 +148,6 @@ fun ProfileSettingsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
 
     var activeTab by rememberSaveable { mutableStateOf(SettingsStudioTab.PROFILE) }
@@ -168,14 +171,17 @@ fun ProfileSettingsSheet(
     var editedDistanceGoalKm by remember(userProfile) {
         mutableFloatStateOf(userProfile.dailyDistanceGoalKm)
     }
+    var editedTimeFormat by remember(userProfile) { mutableStateOf(userProfile.timeFormatPreference) }
+    var editedActivityPrefs by remember(userProfile) { mutableStateOf(userProfile.activityPreferences) }
 
     // Visual saved micro-feedback & Privacy Centre states
     var justSaved by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var showAvatarGallery by rememberSaveable { mutableStateOf(false) }
-    var activePreviewRingtone by remember { mutableStateOf<Ringtone?>(null) }
+    var activePreviewHandle by remember { mutableStateOf<SoundPreviewHandle?>(null) }
 
     var includeHomeRefInExport by rememberSaveable { mutableStateOf(false) }
+    var isDataOperationInProgress by remember { mutableStateOf(false) }
     var dataStatusMessage by remember { mutableStateOf<String?>(null) }
     var pendingRestoreBackup by remember { mutableStateOf<ParsedPAAppBackup?>(null) }
     var pendingRetentionSummary by remember { mutableStateOf<RetentionEligibleSummary?>(null) }
@@ -198,19 +204,24 @@ fun ProfileSettingsSheet(
     ) { targetUri ->
         if (targetUri != null && backupDataManager != null) {
             scope.launch {
-                val res = backupDataManager.writeBackupToUri(
-                    context = context,
-                    targetUri = targetUri,
-                    includeHomeReference = includeHomeRefInExport,
-                )
-                dataStatusMessage = res.fold(
-                    onSuccess = { counts ->
-                        "Exported ${counts.tasksCount} tasks, ${counts.remindersCount} reminders, ${counts.alarmsCount} alarms, ${counts.activitySessionsCount} activity sessions."
-                    },
-                    onFailure = { err ->
-                        "Export failed: ${err.message ?: "Unable to write file."}"
-                    },
-                )
+                isDataOperationInProgress = true
+                try {
+                    val res = backupDataManager.writeBackupToUri(
+                        context = context,
+                        targetUri = targetUri,
+                        includeHomeReference = includeHomeRefInExport,
+                    )
+                    dataStatusMessage = res.fold(
+                        onSuccess = { counts ->
+                            "Exported ${counts.tasksCount} tasks, ${counts.remindersCount} reminders, ${counts.alarmsCount} alarms, ${counts.activitySessionsCount} activity sessions."
+                        },
+                        onFailure = { err ->
+                            "Export failed: ${err.message ?: "Unable to write file."}"
+                        },
+                    )
+                } finally {
+                    isDataOperationInProgress = false
+                }
             }
         }
     }
@@ -220,14 +231,19 @@ fun ProfileSettingsSheet(
     ) { sourceUri ->
         if (sourceUri != null && backupDataManager != null) {
             scope.launch {
-                when (val result = backupDataManager.readAndValidateBackupFromUri(context, sourceUri)) {
-                    is BackupParseResult.Success -> {
-                        pendingRestoreBackup = result.backup
-                        dataStatusMessage = null
+                isDataOperationInProgress = true
+                try {
+                    when (val result = backupDataManager.readAndValidateBackupFromUri(context, sourceUri)) {
+                        is BackupParseResult.Success -> {
+                            pendingRestoreBackup = result.backup
+                            dataStatusMessage = null
+                        }
+                        is BackupParseResult.Error -> {
+                            dataStatusMessage = "Import rejected: ${result.message}"
+                        }
                     }
-                    is BackupParseResult.Error -> {
-                        dataStatusMessage = "Import rejected: ${result.message}"
-                    }
+                } finally {
+                    isDataOperationInProgress = false
                 }
             }
         }
@@ -235,7 +251,7 @@ fun ProfileSettingsSheet(
 
     DisposableEffect(Unit) {
         onDispose {
-            runCatching { activePreviewRingtone?.stop() }
+            runCatching { activePreviewHandle?.stop() }
         }
     }
 
@@ -253,6 +269,8 @@ fun ProfileSettingsSheet(
             dailyGoalType = editedGoalType,
             dailyStepGoal = editedStepGoal,
             dailyDistanceGoalKm = ((editedDistanceGoalKm * 10f).roundToInt() / 10f),
+            timeFormatPreference = editedTimeFormat,
+            activityPreferences = editedActivityPrefs,
         )
         onSaveProfileEdits(transform(base))
     }
@@ -429,6 +447,18 @@ fun ProfileSettingsSheet(
                         onStepGoalChange = { editedStepGoal = it },
                         distanceGoalKm = editedDistanceGoalKm,
                         onDistanceGoalChange = { editedDistanceGoalKm = it },
+                        timeFormatPreference = editedTimeFormat,
+                        onTimeFormatSelected = { pref ->
+                            editedTimeFormat = pref
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            persistMergedProfile { it.copy(timeFormatPreference = pref) }
+                        },
+                        activityPreferences = editedActivityPrefs,
+                        onToggleActivityPreference = { pref ->
+                            val next = if (pref in editedActivityPrefs) editedActivityPrefs - pref else editedActivityPrefs + pref
+                            editedActivityPrefs = next
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
                         justSaved = justSaved,
                         onUpdateProfile = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -462,6 +492,14 @@ fun ProfileSettingsSheet(
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             persistMergedProfile { it.copy(plannerNotificationType = type) }
                         },
+                        onSelectBuiltInPlannerSound = { tone ->
+                            persistMergedProfile {
+                                it.copy(
+                                    plannerNotificationSoundUri = tone.uriString,
+                                    plannerNotificationSoundTitle = tone.title,
+                                )
+                            }
+                        },
                         onPickPlannerSound = {
                             plannerRingtoneLauncher.launch(
                                 RingtonePickerHelper.createPickerIntent(
@@ -472,15 +510,24 @@ fun ProfileSettingsSheet(
                             )
                         },
                         onPreviewPlannerSound = {
-                            runCatching { activePreviewRingtone?.stop() }
-                            activePreviewRingtone = RingtonePickerHelper.playPreview(
+                            runCatching { activePreviewHandle?.stop() }
+                            activePreviewHandle = RingtonePickerHelper.playPreview(
                                 context = context,
                                 uriString = userProfile.plannerNotificationSoundUri,
                                 type = RingtoneManager.TYPE_NOTIFICATION,
+                                volumePercent = 90,
                             )
                         },
                         onAlarmToggle = { enabled ->
                             persistMergedProfile { it.copy(alarmNotificationsEnabled = enabled) }
+                        },
+                        onSelectBuiltInAlarmSound = { tone ->
+                            persistMergedProfile {
+                                it.copy(
+                                    alarmSoundUri = tone.uriString,
+                                    alarmSoundTitle = tone.title,
+                                )
+                            }
                         },
                         onPickAlarmSound = {
                             alarmRingtoneLauncher.launch(
@@ -492,12 +539,19 @@ fun ProfileSettingsSheet(
                             )
                         },
                         onPreviewAlarmSound = {
-                            runCatching { activePreviewRingtone?.stop() }
-                            activePreviewRingtone = RingtonePickerHelper.playPreview(
+                            runCatching { activePreviewHandle?.stop() }
+                            activePreviewHandle = RingtonePickerHelper.playPreview(
                                 context = context,
                                 uriString = userProfile.alarmSoundUri,
                                 type = RingtoneManager.TYPE_ALARM,
+                                volumePercent = userProfile.alarmVolumePercent,
                             )
+                        },
+                        onAlarmVolumeChange = { vol ->
+                            persistMergedProfile { it.copy(alarmVolumePercent = vol) }
+                        },
+                        onAlarmVibrationToggle = { enabled ->
+                            persistMergedProfile { it.copy(alarmVibrationEnabled = enabled) }
                         },
                         onOpenExactAlarmSettings = {
                             runCatching {
@@ -562,6 +616,7 @@ fun ProfileSettingsSheet(
                         isLocationServicesEnabled = isLocationServicesEnabled,
                         exactAlarmsGranted = permissionsSnapshot.exactAlarmsGranted,
                         retentionSummary = pendingRetentionSummary,
+                        isDataOperationInProgress = isDataOperationInProgress,
                         dataStatusMessage = dataStatusMessage,
                         includeHomeRefInExport = includeHomeRefInExport,
                         onIncludeHomeRefInExportChanged = { includeHomeRefInExport = it },
@@ -684,15 +739,20 @@ fun ProfileSettingsSheet(
                     onClick = {
                         pendingRestoreBackup = null
                         scope.launch {
-                            val res = backupDataManager.restoreFromBackup(restoreCandidate)
-                            dataStatusMessage = res.fold(
-                                onSuccess = {
-                                    "Backup restored (${it.tasksCount} tasks, ${it.activitySessionsCount} sessions)."
-                                },
-                                onFailure = { err ->
-                                    "Restore failed safely: ${err.message ?: "Error restoring backup."}"
-                                },
-                            )
+                            isDataOperationInProgress = true
+                            try {
+                                val res = backupDataManager.restoreFromBackup(restoreCandidate)
+                                dataStatusMessage = res.fold(
+                                    onSuccess = {
+                                        "Backup restored (${it.tasksCount} tasks, ${it.activitySessionsCount} sessions)."
+                                    },
+                                    onFailure = { err ->
+                                        "Restore failed safely: ${err.message ?: "Error restoring backup."}"
+                                    },
+                                )
+                            } finally {
+                                isDataOperationInProgress = false
+                            }
                         }
                     },
                 ) {
@@ -725,9 +785,14 @@ fun ProfileSettingsSheet(
                     onClick = {
                         confirmRetentionCleanup = false
                         scope.launch {
-                            val removed = backupDataManager.applyRetentionCleanup(userProfile.localDataRetention)
-                            pendingRetentionSummary = backupDataManager.countRetentionEligibleItems(userProfile.localDataRetention)
-                            dataStatusMessage = "Removed $removed historical items older than ${userProfile.localDataRetention.label}."
+                            isDataOperationInProgress = true
+                            try {
+                                val removed = backupDataManager.applyRetentionCleanup(userProfile.localDataRetention)
+                                pendingRetentionSummary = backupDataManager.countRetentionEligibleItems(userProfile.localDataRetention)
+                                dataStatusMessage = "Removed $removed historical items older than ${userProfile.localDataRetention.label}."
+                            } finally {
+                                isDataOperationInProgress = false
+                            }
                         }
                     },
                 ) {
@@ -752,8 +817,13 @@ fun ProfileSettingsSheet(
                     onClick = {
                         confirmClearActivityOnly = false
                         scope.launch {
-                            backupDataManager.clearActivityDataOnly()
-                            dataStatusMessage = "All local activity sessions and GPS routes deleted."
+                            isDataOperationInProgress = true
+                            try {
+                                backupDataManager.clearActivityDataOnly()
+                                dataStatusMessage = "All local activity sessions and GPS routes deleted."
+                            } finally {
+                                isDataOperationInProgress = false
+                            }
                         }
                     },
                 ) {
@@ -778,8 +848,13 @@ fun ProfileSettingsSheet(
                     onClick = {
                         confirmClearPlannerOnly = false
                         scope.launch {
-                            backupDataManager.clearPlannerDataOnly()
-                            dataStatusMessage = "All tasks, reminders, and focus alarms deleted."
+                            isDataOperationInProgress = true
+                            try {
+                                backupDataManager.clearPlannerDataOnly()
+                                dataStatusMessage = "All tasks, reminders, and focus alarms deleted."
+                            } finally {
+                                isDataOperationInProgress = false
+                            }
                         }
                     },
                 ) {
@@ -828,51 +903,9 @@ fun ProfileSettingsSheet(
 
     val legalDocTitle = activeLegalDocumentTitle
     if (legalDocTitle != null) {
-        val sections = if (legalDocTitle == "Privacy Policy") {
-            PAAppLegalContent.privacyPolicySections
-        } else {
-            PAAppLegalContent.termsOfUseSections
-        }
-        AlertDialog(
-            onDismissRequest = { activeLegalDocumentTitle = null },
-            title = { Text(legalDocTitle) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
-                ) {
-                    sections.forEach { (headingText, bodyText) ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = headingText,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = bodyText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (PAAppLegalContent.EXTERNAL_POLICY_URL_PLACEHOLDER.isNotBlank()) {
-                        TextButton(
-                            onClick = {
-                                runCatching { uriHandler.openUri(PAAppLegalContent.EXTERNAL_POLICY_URL_PLACEHOLDER) }
-                            },
-                        ) {
-                            Text("Open hosted page")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { activeLegalDocumentTitle = null }) {
-                    Text("Close")
-                }
-            },
+        LegalDocumentDialog(
+            title = legalDocTitle,
+            onDismiss = { activeLegalDocumentTitle = null },
         )
     }
 }
@@ -1046,6 +1079,10 @@ private fun ProfileAndGoalsPane(
     onStepGoalChange: (Int) -> Unit,
     distanceGoalKm: Float,
     onDistanceGoalChange: (Float) -> Unit,
+    timeFormatPreference: TimeFormatPreference,
+    onTimeFormatSelected: (TimeFormatPreference) -> Unit,
+    activityPreferences: Set<ActivityPreference>,
+    onToggleActivityPreference: (ActivityPreference) -> Unit,
     justSaved: Boolean,
     onUpdateProfile: () -> Unit,
 ) {
@@ -1259,6 +1296,79 @@ private fun ProfileAndGoalsPane(
             }
         }
 
+        // 12h / 24h Time Format Preference
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = PAAppTheme.colors.subtleSurface,
+        ) {
+            Column(
+                modifier = Modifier.padding(PAAppTheme.spacing.md),
+                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Time display format",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Applies across tasks, clocks, reminders & alarms",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TimeFormatPreference.entries.forEach { formatOption ->
+                        PresetChip(
+                            label = formatOption.label,
+                            selected = timeFormatPreference == formatOption,
+                            onClick = { onTimeFormatSelected(formatOption) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Activity Focus Preferences (editable anytime)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = PAAppTheme.colors.subtleSurface,
+        ) {
+            Column(
+                modifier = Modifier.padding(PAAppTheme.spacing.md),
+                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+            ) {
+                Text(
+                    text = "Preferred movement focus",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ActivityPreference.entries.forEach { pref ->
+                        PresetChip(
+                            label = pref.label,
+                            selected = pref in activityPreferences,
+                            onClick = { onToggleActivityPreference(pref) },
+                        )
+                    }
+                }
+            }
+        }
+
         PAAppPrimaryButton(
             text = if (justSaved) "Profile updated" else "Update profile",
             onClick = onUpdateProfile,
@@ -1276,11 +1386,15 @@ private fun AlertsAndSoundsPane(
     onMasterNotificationsToggle: (Boolean) -> Unit,
     onPlannerToggle: (Boolean) -> Unit,
     onPlannerTypeSelected: (PlannerNotificationType) -> Unit,
+    onSelectBuiltInPlannerSound: (`in`.prashant.paapp.core.permissions.BuiltInSoundTone) -> Unit,
     onPickPlannerSound: () -> Unit,
     onPreviewPlannerSound: () -> Unit,
     onAlarmToggle: (Boolean) -> Unit,
+    onSelectBuiltInAlarmSound: (`in`.prashant.paapp.core.permissions.BuiltInSoundTone) -> Unit,
     onPickAlarmSound: () -> Unit,
     onPreviewAlarmSound: () -> Unit,
+    onAlarmVolumeChange: (Int) -> Unit,
+    onAlarmVibrationToggle: (Boolean) -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md)) {
@@ -1391,12 +1505,26 @@ private fun AlertsAndSoundsPane(
                             onPickSound = onPickPlannerSound,
                             onPreviewSound = onPreviewPlannerSound,
                         )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            RingtonePickerHelper.builtInTones.forEach { tone ->
+                                val toneLabel = tone.title.removeSuffix(" (Built-in)")
+                                PresetChip(
+                                    label = toneLabel,
+                                    selected = userProfile.plannerNotificationSoundUri == tone.uriString,
+                                    onClick = { onSelectBuiltInPlannerSound(tone) },
+                                    contentDesc = "Planner tone: $toneLabel",
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // Alarm Notification + Alarm Sound
+        // Alarm Notification + Built-in/System Sound + Volume + Vibration
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
@@ -1448,6 +1576,64 @@ private fun AlertsAndSoundsPane(
                             onPickSound = onPickAlarmSound,
                             onPreviewSound = onPreviewAlarmSound,
                         )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            RingtonePickerHelper.builtInTones.forEach { tone ->
+                                val toneLabel = tone.title.removeSuffix(" (Built-in)")
+                                val selected = userProfile.alarmSoundUri == tone.uriString ||
+                                    (userProfile.alarmSoundUri == null && tone == RingtonePickerHelper.builtInTones.first())
+                                PresetChip(
+                                    label = toneLabel,
+                                    selected = selected,
+                                    onClick = { onSelectBuiltInAlarmSound(tone) },
+                                    contentDesc = "Alarm tone: $toneLabel",
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Alarm volume",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = PAAppTheme.colors.onAlarmContainer,
+                                )
+                                Text(
+                                    text = "${userProfile.alarmVolumePercent}%",
+                                    style = MaterialTheme.typography.labelMedium.tabularNumbers(),
+                                    color = PAAppTheme.colors.onAlarmContainer,
+                                )
+                            }
+                            Slider(
+                                value = userProfile.alarmVolumePercent.toFloat(),
+                                onValueChange = { value ->
+                                    val snapped = ((value / 5f).roundToInt() * 5).coerceIn(
+                                        UserProfile.MIN_ALARM_VOLUME_PERCENT,
+                                        UserProfile.MAX_ALARM_VOLUME_PERCENT,
+                                    )
+                                    onAlarmVolumeChange(snapped)
+                                },
+                                valueRange = UserProfile.MIN_ALARM_VOLUME_PERCENT.toFloat()..UserProfile.MAX_ALARM_VOLUME_PERCENT.toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = PAAppTheme.colors.alarmAccent,
+                                    activeTrackColor = PAAppTheme.colors.alarmAccent,
+                                ),
+                            )
+                        }
+
+                        PermissionSwitchRow(
+                            label = "Vibrate while ringing",
+                            subtitle = "Respects Android Total Silence DND & muted alarm volume",
+                            checked = userProfile.alarmVibrationEnabled,
+                            onCheckedChange = onAlarmVibrationToggle,
+                        )
+
                         if (!exactAlarmsPermissionGranted) {
                             TextButton(onClick = onOpenExactAlarmSettings) {
                                 Text("Review Android exact alarm access")
@@ -1480,6 +1666,7 @@ private fun AccessAndRetentionPane(
     isLocationServicesEnabled: Boolean,
     exactAlarmsGranted: Boolean,
     retentionSummary: RetentionEligibleSummary?,
+    isDataOperationInProgress: Boolean,
     dataStatusMessage: String?,
     includeHomeRefInExport: Boolean,
     onIncludeHomeRefInExportChanged: (Boolean) -> Unit,
@@ -1745,6 +1932,7 @@ private fun AccessAndRetentionPane(
                     ) {
                         OutlinedButton(
                             onClick = onExportBackup,
+                            enabled = !isDataOperationInProgress,
                             modifier = Modifier.weight(1f),
                             shape = CircleShape,
                         ) {
@@ -1752,11 +1940,15 @@ private fun AccessAndRetentionPane(
                         }
                         OutlinedButton(
                             onClick = onImportBackup,
+                            enabled = !isDataOperationInProgress,
                             modifier = Modifier.weight(1f),
                             shape = CircleShape,
                         ) {
                             Text("Import JSON")
                         }
+                    }
+                    if (isDataOperationInProgress) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     if (!dataStatusMessage.isNullOrBlank()) {
                         Text(
@@ -1770,13 +1962,22 @@ private fun AccessAndRetentionPane(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        TextButton(onClick = onRequestClearActivityOnly) {
+                        TextButton(
+                            onClick = onRequestClearActivityOnly,
+                            enabled = !isDataOperationInProgress,
+                        ) {
                             Text("Clear activity", color = MaterialTheme.colorScheme.error)
                         }
-                        TextButton(onClick = onRequestClearPlannerOnly) {
+                        TextButton(
+                            onClick = onRequestClearPlannerOnly,
+                            enabled = !isDataOperationInProgress,
+                        ) {
                             Text("Clear planner", color = MaterialTheme.colorScheme.error)
                         }
-                        TextButton(onClick = onRequestWipeAllData) {
+                        TextButton(
+                            onClick = onRequestWipeAllData,
+                            enabled = !isDataOperationInProgress,
+                        ) {
                             Text("Delete all local data", color = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -1800,7 +2001,7 @@ private fun AccessAndRetentionPane(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "External policy URL: pending owner configuration before public distribution.",
+                    text = "Local draft policy (offline reader) — no public HTTPS URL hosted yet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1983,10 +2184,18 @@ private fun PresetChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    contentDesc: String? = null,
 ) {
     Surface(
         modifier = Modifier
             .clip(CircleShape)
+            .then(
+                if (contentDesc != null) {
+                    Modifier.semantics { contentDescription = contentDesc }
+                } else {
+                    Modifier
+                },
+            )
             .clickable(onClick = onClick),
         shape = CircleShape,
         color = if (selected) PAAppTheme.colors.highlight else PAAppTheme.colors.cardSurface,

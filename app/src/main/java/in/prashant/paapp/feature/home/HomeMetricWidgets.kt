@@ -63,6 +63,7 @@ import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.Reminder
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.AnimatedProgressArc
+import `in`.prashant.paapp.core.design.LocalUse24HourFormat
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppMotion
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -390,8 +391,7 @@ fun NextUpcomingTaskSection(
     onSnoozeAlarm: (Long) -> Unit = {},
     onDismissAlarm: (Long) -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
+    val is24Hour = LocalUse24HourFormat.current
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -428,7 +428,7 @@ fun NextUpcomingTaskSection(
                                 color = PAAppTheme.colors.onAlarmContainer,
                             )
                             Text(
-                                text = "Focus alarm ringing · ${FocusAlarmScheduleCalculator.formatAlarmTime(ringingAlarm.hour, ringingAlarm.minute)}",
+                                text = "Focus alarm ringing · ${FocusAlarmScheduleCalculator.formatAlarmTime(ringingAlarm.hour, ringingAlarm.minute, is24Hour = is24Hour)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = PAAppTheme.colors.onAlarmContainer.copy(alpha = 0.8f),
                             )
@@ -607,8 +607,15 @@ fun NextUpcomingTaskSection(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val occurrenceLabel = remember(alarm, is24Hour) {
+                                FocusAlarmScheduleCalculator.formatNextOccurrence(
+                                    alarm = alarm,
+                                    now = java.time.ZonedDateTime.now(),
+                                    is24Hour = is24Hour,
+                                )
+                            }
                             Text(
-                                text = nextAlarm.nextOccurrenceLabel,
+                                text = occurrenceLabel,
                                 style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

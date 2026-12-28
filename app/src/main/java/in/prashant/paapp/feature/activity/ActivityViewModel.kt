@@ -66,6 +66,7 @@ data class ActivityUiState(
     val todayDistanceKm: Double = 0.0,
     val stepsDisplay: String = "—",
     val distanceDisplay: String = "0.0 km",
+    val isHistoryLoading: Boolean = true,
 )
 
 class ActivityViewModel(
@@ -177,6 +178,7 @@ class ActivityViewModel(
             todayDistanceKm = todayDistanceKm,
             stepsDisplay = todaySteps?.let { "%,d".format(it) } ?: "—",
             distanceDisplay = "%.2f km".format(todayDistanceKm),
+            isHistoryLoading = false,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -185,6 +187,7 @@ class ActivityViewModel(
             weekDays = shellRepository.buildWeekStrip(today),
             selectedHistoryDate = today,
             records = emptyList(),
+            isHistoryLoading = true,
         ),
     )
 

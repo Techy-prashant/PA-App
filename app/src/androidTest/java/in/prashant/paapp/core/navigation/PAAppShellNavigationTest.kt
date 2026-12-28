@@ -212,7 +212,10 @@ class PAAppShellNavigationTest {
 
         // Open task in Planner to edit and delete with confirmation
         composeRule.onNode(navTab("Planner")).performClick()
-        composeRule.onNodeWithText("Buy groceries").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Buy groceries").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Buy groceries").performScrollTo().performClick()
         composeRule.onNode(hasText("Edit task") and isHeading()).assertIsDisplayed()
         composeRule.onNodeWithText("Task title").performTextClearance()
         composeRule.onNodeWithText("Task title").performTextInput("Buy fresh groceries")
