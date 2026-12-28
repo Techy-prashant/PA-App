@@ -78,4 +78,13 @@
 ---
 
 ## Phase 07: Complete Privacy, Security, Adaptive Design & Personal Readiness
+**Status:** Implemented & verified locally (release-signed physical hardware & Play Console submission blockers remain)
 **Objective:** Audit the entire application, document authentic privacy policy and Play Data Safety worksheet, implement least-privilege permissions, Privacy & Data Centre (export, validated import, selective & full wipe), backup hardening, adaptive responsive layouts (`WindowSizeClass`), accessibility verification, and release-readiness checks.
+- Completed full repository and `releaseRuntimeClasspath` dependency audit in `context/PRIVACY_AUDIT.md` and Play Console Data Safety draft in `context/GOOGLE_PLAY_DATA_SAFETY_WORKSHEET.md`.
+- Created honest local-first `PRIVACY_POLICY.md` and `TERMS_OF_USE.md` (with explicit `[TODO]` legal/contact/URL placeholders until owner finalisation) plus offline in-app readers inside `Settings -> Access & Data`.
+- Hardened Android backup exclusions via `backup_rules.xml` & `data_extraction_rules.xml`, fixed `SystemRescheduleReceiver` `InlinedApi` API-level guard, removed dead `LocalAreaLocationHelper`, and added R8 + resource-shrinking rules (`isMinifyEnabled = true`, `isShrinkResources = true`).
+- Implemented `PAAppBackupDataManager` (`schemaVersion = 1` portable JSON export with opt-in Home reference coordinates, validated JSON preview & ID-remapped import/restore, retention eligibility counter + confirmed pruning, selective planner/activity clearing, and full wipe resetting to onboarding).
+- Added `AdaptiveLayout.kt` (`COMPACT`, `MEDIUM`, `EXPANDED`, `isShortLandscape`) and updated `SignatureBottomDock`, `OnboardingScreen`, `HomeScreen`, `PlannerScreen`, and `ActivityScreen` for multi-pane tablet/foldable/landscape responsiveness without altering the approved frozen visual design or bottom bar destinations.
+- Documented `context/DEVICE_COMPATIBILITY_MATRIX.md` and `context/RELEASE_READINESS.md`; verified `46/46` unit tests, `26/26` instrumentation tests, `0` lint errors/warnings, debug APK, release R8 APK, release `.aab`, and emulator visual checks across portrait, landscape, expanded tablet viewport, `1.5x` font scale, and dark mode.
+
+**Acceptance Criteria:** All local automated tests, R8 release builds/bundles, lint, backup hardening, Privacy Centre workflows, and responsive emulator layouts pass; remaining owner blockers (`[TODO]` privacy URL/email, release signing key, and physical hardware/Play Console checks) are transparently recorded.

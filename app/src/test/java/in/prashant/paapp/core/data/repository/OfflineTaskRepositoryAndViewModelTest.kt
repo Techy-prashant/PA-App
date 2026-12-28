@@ -259,6 +259,22 @@ class OfflineTaskRepositoryAndViewModelTest {
             return if (items.value.size < before) 1 else 0
         }
 
+        override suspend fun deleteCompletedOneTimeTasksBefore(cutoffDate: LocalDate): Int {
+            val before = items.value.size
+            items.value = items.value.filterNot {
+                it.repeatType == `in`.prashant.paapp.core.data.model.RepeatType.NONE &&
+                    it.isCompleted &&
+                    it.scheduledDate.isBefore(cutoffDate)
+            }
+            return before - items.value.size
+        }
+
+        override suspend fun deleteAllTasks(): Int {
+            val count = items.value.size
+            items.value = emptyList()
+            return count
+        }
+
         override suspend fun deleteTask(task: TaskEntity): Int = deleteTaskById(task.id)
     }
 

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -81,6 +82,7 @@ import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.PersonalGoal
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import `in`.prashant.paapp.core.design.AvatarGalleryDialog
+import `in`.prashant.paapp.core.design.AdaptiveLayoutContainer
 import `in`.prashant.paapp.core.design.CelebrationSparkIllustration
 import `in`.prashant.paapp.core.design.GoalsTargetIllustration
 import `in`.prashant.paapp.core.design.PAAppBadgePill
@@ -142,13 +144,27 @@ fun OnboardingScreen(
     )
 
     WarmEditorialBackdrop(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
+        AdaptiveLayoutContainer { adaptive ->
+            val maxReadingWidth = if (adaptive.maxContentWidth != androidx.compose.ui.unit.Dp.Infinity) {
+                640.dp
+            } else {
+                androidx.compose.ui.unit.Dp.Infinity
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .then(
+                        if (maxReadingWidth != androidx.compose.ui.unit.Dp.Infinity) {
+                            Modifier.widthIn(max = maxReadingWidth)
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
             if (uiState.step != OnboardingStep.COMPLETE) {
                 OnboardingTopBar(
                     step = uiState.step,
@@ -252,6 +268,7 @@ fun OnboardingScreen(
                 onSkipClick = onSkipClick,
                 onFinishToHomeClick = onFinishToHomeClick,
             )
+            }
         }
     }
 }

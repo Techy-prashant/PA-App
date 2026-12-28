@@ -68,6 +68,16 @@ private class FakeReminderDao : ReminderDao {
     override suspend fun deleteReminderById(reminderId: Long) {
         items.value = items.value.filterNot { it.id == reminderId }
     }
+
+    override suspend fun deleteCompletedRemindersBefore(cutoffDate: LocalDate): Int {
+        val before = items.value.size
+        items.value = items.value.filterNot { it.isCompleted && it.scheduledDate.isBefore(cutoffDate) }
+        return before - items.value.size
+    }
+
+    override suspend fun deleteAllReminders() {
+        items.value = emptyList()
+    }
 }
 
 private class FakeFocusAlarmDao : FocusAlarmDao {
@@ -140,6 +150,10 @@ private class FakeFocusAlarmDao : FocusAlarmDao {
 
     override suspend fun deleteAlarmById(alarmId: Long) {
         items.value = items.value.filterNot { it.id == alarmId }
+    }
+
+    override suspend fun deleteAllAlarms() {
+        items.value = emptyList()
     }
 }
 

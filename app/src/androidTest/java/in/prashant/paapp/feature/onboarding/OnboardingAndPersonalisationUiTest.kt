@@ -44,6 +44,7 @@ import `in`.prashant.paapp.core.di.AppContainer
 import `in`.prashant.paapp.core.location.LiveLocationRepository
 import `in`.prashant.paapp.core.location.NoOpLiveLocationRepository
 import `in`.prashant.paapp.core.navigation.PAAppShell
+import `in`.prashant.paapp.core.privacy.PAAppBackupDataManager
 import `in`.prashant.paapp.core.scheduling.NoOpReminderAlarmScheduler
 import `in`.prashant.paapp.core.scheduling.ReminderAlarmScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -113,6 +114,15 @@ class OnboardingAndPersonalisationUiTest {
             override val userProfileRepository: UserProfileRepository = profileRepo
             override val foundationShellRepository: FoundationShellRepository = FoundationShellRepository()
             override val liveLocationRepository: LiveLocationRepository = NoOpLiveLocationRepository()
+            override val backupDataManager: PAAppBackupDataManager = PAAppBackupDataManager(
+                taskRepository = taskRepository,
+                reminderRepository = reminderRepository,
+                focusAlarmRepository = focusAlarmRepository,
+                activityRepository = activityRepository,
+                userProfileRepository = userProfileRepository,
+                userPreferencesRepository = userPreferencesRepository,
+                sessionController = tracker,
+            )
         }
     }
 

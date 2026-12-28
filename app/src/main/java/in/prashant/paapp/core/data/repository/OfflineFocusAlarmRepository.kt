@@ -143,4 +143,25 @@ class OfflineFocusAlarmRepository(
         scheduler.cancelFocusAlarm(alarmId)
         focusAlarmDao.deleteAlarmById(alarmId)
     }
+
+    override suspend fun deleteAllAlarms() {
+        focusAlarmDao.getAllAlarmsSnapshot().forEach { scheduler.cancelFocusAlarm(it.id) }
+        focusAlarmDao.deleteAllAlarms()
+    }
+
+    override suspend fun restoreAlarms(alarms: List<FocusAlarm>) {
+        alarms.forEach { alarm ->
+            val entity = alarm.copy(
+                id = 0L,
+                snoozedUntilEpochMillis = null,
+                ringingStartedAtMillis = null,
+            ).toEntity()
+            val newId = focusAlarmDao.insertAlarm(entity)
+            focusAlarmDao.getAlarmById(newId)?.toModel()?.let { saved ->
+                if (saved.isEnabled) {
+                    scheduler.scheduleFocusAlarm(saved)
+                }
+            }
+        }
+    }
 }

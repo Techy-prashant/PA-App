@@ -52,12 +52,14 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -68,6 +70,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,12 +85,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.data.model.LocalDataRetention
+import `in`.prashant.paapp.core.data.model.LocationPermissionState
 import `in`.prashant.paapp.core.data.model.PlannerNotificationType
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import `in`.prashant.paapp.core.data.model.UserProfile
@@ -102,6 +107,11 @@ import `in`.prashant.paapp.core.design.UserAvatarView
 import `in`.prashant.paapp.core.design.tabularNumbers
 import `in`.prashant.paapp.core.permissions.PermissionStatusHelper
 import `in`.prashant.paapp.core.permissions.RingtonePickerHelper
+import `in`.prashant.paapp.core.privacy.BackupParseResult
+import `in`.prashant.paapp.core.privacy.PAAppBackupDataManager
+import `in`.prashant.paapp.core.privacy.PAAppLegalContent
+import `in`.prashant.paapp.core.privacy.ParsedPAAppBackup
+import `in`.prashant.paapp.core.privacy.RetentionEligibleSummary
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -126,10 +136,15 @@ fun ProfileSettingsSheet(
     hasCurrentFixForRecalibration: Boolean = false,
     onRecalibrateHomeReference: () -> Unit = {},
     onResetHomeReference: () -> Unit = {},
+    isLocationServicesEnabled: Boolean = true,
+    locationPermissionState: LocationPermissionState = LocationPermissionState.DENIED,
+    backupDataManager: PAAppBackupDataManager? = null,
+    onWipeAllDataCompleted: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
 
     var activeTab by rememberSaveable { mutableStateOf(SettingsStudioTab.PROFILE) }
@@ -154,11 +169,69 @@ fun ProfileSettingsSheet(
         mutableFloatStateOf(userProfile.dailyDistanceGoalKm)
     }
 
-    // Visual saved micro-feedback
+    // Visual saved micro-feedback & Privacy Centre states
     var justSaved by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var showAvatarGallery by rememberSaveable { mutableStateOf(false) }
     var activePreviewRingtone by remember { mutableStateOf<Ringtone?>(null) }
+
+    var includeHomeRefInExport by rememberSaveable { mutableStateOf(false) }
+    var dataStatusMessage by remember { mutableStateOf<String?>(null) }
+    var pendingRestoreBackup by remember { mutableStateOf<ParsedPAAppBackup?>(null) }
+    var pendingRetentionSummary by remember { mutableStateOf<RetentionEligibleSummary?>(null) }
+    var confirmRetentionCleanup by remember { mutableStateOf(false) }
+    var confirmClearActivityOnly by remember { mutableStateOf(false) }
+    var confirmClearPlannerOnly by remember { mutableStateOf(false) }
+    var confirmWipeAllData by remember { mutableStateOf(false) }
+    var activeLegalDocumentTitle by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(userProfile.localDataRetention, backupDataManager) {
+        if (backupDataManager != null) {
+            pendingRetentionSummary = runCatching {
+                backupDataManager.countRetentionEligibleItems(userProfile.localDataRetention)
+            }.getOrNull()
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { targetUri ->
+        if (targetUri != null && backupDataManager != null) {
+            scope.launch {
+                val res = backupDataManager.writeBackupToUri(
+                    context = context,
+                    targetUri = targetUri,
+                    includeHomeReference = includeHomeRefInExport,
+                )
+                dataStatusMessage = res.fold(
+                    onSuccess = { counts ->
+                        "Exported ${counts.tasksCount} tasks, ${counts.remindersCount} reminders, ${counts.alarmsCount} alarms, ${counts.activitySessionsCount} activity sessions."
+                    },
+                    onFailure = { err ->
+                        "Export failed: ${err.message ?: "Unable to write file."}"
+                    },
+                )
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { sourceUri ->
+        if (sourceUri != null && backupDataManager != null) {
+            scope.launch {
+                when (val result = backupDataManager.readAndValidateBackupFromUri(context, sourceUri)) {
+                    is BackupParseResult.Success -> {
+                        pendingRestoreBackup = result.backup
+                        dataStatusMessage = null
+                    }
+                    is BackupParseResult.Error -> {
+                        dataStatusMessage = "Import rejected: ${result.message}"
+                    }
+                }
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -485,6 +558,27 @@ fun ProfileSettingsSheet(
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onResetHomeReference()
                         },
+                        locationPermissionState = locationPermissionState,
+                        isLocationServicesEnabled = isLocationServicesEnabled,
+                        exactAlarmsGranted = permissionsSnapshot.exactAlarmsGranted,
+                        retentionSummary = pendingRetentionSummary,
+                        dataStatusMessage = dataStatusMessage,
+                        includeHomeRefInExport = includeHomeRefInExport,
+                        onIncludeHomeRefInExportChanged = { includeHomeRefInExport = it },
+                        onExportBackup = {
+                            val stamp = java.time.LocalDate.now().toString()
+                            exportBackupLauncher.launch("pa_app_backup_$stamp.json")
+                        },
+                        onImportBackup = {
+                            importBackupLauncher.launch(arrayOf("application/json", "text/plain"))
+                        },
+                        onRequestRetentionCleanup = { confirmRetentionCleanup = true },
+                        onRequestClearActivityOnly = { confirmClearActivityOnly = true },
+                        onRequestClearPlannerOnly = { confirmClearPlannerOnly = true },
+                        onRequestWipeAllData = { confirmWipeAllData = true },
+                        onOpenPrivacyPolicy = { activeLegalDocumentTitle = "Privacy Policy" },
+                        onOpenTermsOfUse = { activeLegalDocumentTitle = "Terms of Use" },
+                        backupSupported = backupDataManager != null,
                     )
                 }
             }
@@ -567,6 +661,218 @@ fun ProfileSettingsSheet(
                 )
             },
             onDismiss = { showAvatarGallery = false },
+        )
+    }
+
+    val restoreCandidate = pendingRestoreBackup
+    if (restoreCandidate != null && backupDataManager != null) {
+        val c = restoreCandidate.summary
+        AlertDialog(
+            onDismissRequest = { pendingRestoreBackup = null },
+            title = { Text("Restore backup?") },
+            text = {
+                Text(
+                    "Validated PA-App backup (schema v${restoreCandidate.schemaVersion}):\n" +
+                        "• ${c.tasksCount} tasks & ${c.occurrencesCount} recurring states\n" +
+                        "• ${c.remindersCount} reminders, ${c.alarmsCount} focus alarms\n" +
+                        "• ${c.activitySessionsCount} activity sessions (${c.routePointsCount} route pts)\n\n" +
+                        "Confirming will replace current local tasks, alarms, activities, and settings.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRestoreBackup = null
+                        scope.launch {
+                            val res = backupDataManager.restoreFromBackup(restoreCandidate)
+                            dataStatusMessage = res.fold(
+                                onSuccess = {
+                                    "Backup restored (${it.tasksCount} tasks, ${it.activitySessionsCount} sessions)."
+                                },
+                                onFailure = { err ->
+                                    "Restore failed safely: ${err.message ?: "Error restoring backup."}"
+                                },
+                            )
+                        }
+                    },
+                ) {
+                    Text("Replace & restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreBackup = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    if (confirmRetentionCleanup && backupDataManager != null) {
+        val summary = pendingRetentionSummary
+        AlertDialog(
+            onDismissRequest = { confirmRetentionCleanup = false },
+            title = { Text("Clean up older history?") },
+            text = {
+                Text(
+                    "Deletes ${summary?.completedTasksCount ?: 0} completed one-time tasks, " +
+                        "${summary?.completedRemindersCount ?: 0} completed reminders, and " +
+                        "${summary?.completedActivitySessionsCount ?: 0} completed activity sessions older than " +
+                        "${summary?.cutoffDate ?: "cutoff"}. Active recurring schedules are never touched.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmRetentionCleanup = false
+                        scope.launch {
+                            val removed = backupDataManager.applyRetentionCleanup(userProfile.localDataRetention)
+                            pendingRetentionSummary = backupDataManager.countRetentionEligibleItems(userProfile.localDataRetention)
+                            dataStatusMessage = "Removed $removed historical items older than ${userProfile.localDataRetention.label}."
+                        }
+                    },
+                ) {
+                    Text("Delete older", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRetentionCleanup = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    if (confirmClearActivityOnly && backupDataManager != null) {
+        AlertDialog(
+            onDismissRequest = { confirmClearActivityOnly = false },
+            title = { Text("Delete all activity history?") },
+            text = { Text("Permanently removes all recorded workouts, steps, and GPS routes from this device.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearActivityOnly = false
+                        scope.launch {
+                            backupDataManager.clearActivityDataOnly()
+                            dataStatusMessage = "All local activity sessions and GPS routes deleted."
+                        }
+                    },
+                ) {
+                    Text("Delete activity", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearActivityOnly = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    if (confirmClearPlannerOnly && backupDataManager != null) {
+        AlertDialog(
+            onDismissRequest = { confirmClearPlannerOnly = false },
+            title = { Text("Delete tasks, reminders & alarms?") },
+            text = { Text("Permanently removes all tasks, recurring rules, reminders, and focus alarms and cancels scheduled notifications.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearPlannerOnly = false
+                        scope.launch {
+                            backupDataManager.clearPlannerDataOnly()
+                            dataStatusMessage = "All tasks, reminders, and focus alarms deleted."
+                        }
+                    },
+                ) {
+                    Text("Delete planner", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearPlannerOnly = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    if (confirmWipeAllData && backupDataManager != null) {
+        AlertDialog(
+            onDismissRequest = { confirmWipeAllData = false },
+            title = { Text("Delete all local data?") },
+            text = {
+                Text(
+                    "Deletes all tasks, recurring rules, reminders, focus alarms, activity sessions, GPS routes, Home reference point, photo, and preferences from this device, returning PA-App to onboarding.\n\n" +
+                        "Note: Android cloud backups are disabled for PA-App databases. Standard network logs handled earlier by OpenFreeMap / Google Play Services remain under their own policies.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmWipeAllData = false
+                        scope.launch {
+                            backupDataManager.wipeAllLocalData(resetToFirstLaunchOnboarding = true)
+                            onDismiss()
+                            onWipeAllDataCompleted()
+                        }
+                    },
+                ) {
+                    Text("Erase everything", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmWipeAllData = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    val legalDocTitle = activeLegalDocumentTitle
+    if (legalDocTitle != null) {
+        val sections = if (legalDocTitle == "Privacy Policy") {
+            PAAppLegalContent.privacyPolicySections
+        } else {
+            PAAppLegalContent.termsOfUseSections
+        }
+        AlertDialog(
+            onDismissRequest = { activeLegalDocumentTitle = null },
+            title = { Text(legalDocTitle) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                ) {
+                    sections.forEach { (headingText, bodyText) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = headingText,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = bodyText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (PAAppLegalContent.EXTERNAL_POLICY_URL_PLACEHOLDER.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                runCatching { uriHandler.openUri(PAAppLegalContent.EXTERNAL_POLICY_URL_PLACEHOLDER) }
+                            },
+                        ) {
+                            Text("Open hosted page")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { activeLegalDocumentTitle = null }) {
+                    Text("Close")
+                }
+            },
         )
     }
 }
@@ -1170,9 +1476,25 @@ private fun AccessAndRetentionPane(
     hasCurrentFixForRecalibration: Boolean,
     onRecalibrateHomeReference: () -> Unit,
     onResetHomeReference: () -> Unit,
+    locationPermissionState: LocationPermissionState,
+    isLocationServicesEnabled: Boolean,
+    exactAlarmsGranted: Boolean,
+    retentionSummary: RetentionEligibleSummary?,
+    dataStatusMessage: String?,
+    includeHomeRefInExport: Boolean,
+    onIncludeHomeRefInExportChanged: (Boolean) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onRequestRetentionCleanup: () -> Unit,
+    onRequestClearActivityOnly: () -> Unit,
+    onRequestClearPlannerOnly: () -> Unit,
+    onRequestWipeAllData: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
+    onOpenTermsOfUse: () -> Unit,
+    backupSupported: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md)) {
-        // Permissions Card
+        // Permissions Overview Card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
@@ -1205,19 +1527,32 @@ private fun AccessAndRetentionPane(
                 )
                 PermissionSwitchRow(
                     label = "Activity recognition",
-                    subtitle = if (activityGranted) "Step sensor ready" else "Required for step counting",
+                    subtitle = if (activityGranted) "Step permission granted" else "Required for step counting",
                     checked = activityGranted && userProfile.activityTrackingEnabled,
                     onCheckedChange = onToggleActivityRecognition,
                 )
+                val locationSubtitle = when {
+                    !locationGranted -> "Off until you opt in (precise mode recommended)"
+                    !isLocationServicesEnabled -> "Permission granted, device Location Services OFF"
+                    locationPermissionState == LocationPermissionState.PRECISE_GRANTED ->
+                        "Precise · Local streets & routes active on opt-in"
+                    else -> "Approximate only · Neighborhood zoom capped"
+                }
                 PermissionSwitchRow(
                     label = "Location (local 2D map)",
-                    subtitle = if (locationGranted) {
-                        "Local streets & adaptive zoom enabled"
-                    } else {
-                        "Off until you opt in (precise mode recommended)"
-                    },
+                    subtitle = locationSubtitle,
                     checked = locationGranted && userProfile.routeTrackingEnabled,
                     onCheckedChange = onToggleLocation,
+                )
+
+                Text(
+                    text = if (exactAlarmsGranted) {
+                        "Exact alarms: Permitted"
+                    } else {
+                        "Exact alarms: Approximate fallback (Manage in OS settings)"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 if (locationGranted || hasHomeReferenceSaved) {
@@ -1290,7 +1625,7 @@ private fun AccessAndRetentionPane(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "How long history stays on this device",
+                            text = "Cloud backup is disabled; history stays only on this device",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1343,6 +1678,143 @@ private fun AccessAndRetentionPane(
                     containerColor = PAAppTheme.colors.activityContainer,
                     contentColor = PAAppTheme.colors.onActivityContainer,
                 )
+
+                if (backupSupported && retentionSummary != null) {
+                    val count = retentionSummary.totalCount
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (count > 0) {
+                                "$count completed items older than ${userProfile.localDataRetention.label}"
+                            } else {
+                                "No completed history older than ${userProfile.localDataRetention.label}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (count > 0) {
+                            TextButton(onClick = onRequestRetentionCleanup) {
+                                Text("Clean up")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (backupSupported) {
+            // Export, Import & Selective Deletion Card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = PAAppTheme.colors.cardSurface,
+                border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+            ) {
+                Column(
+                    modifier = Modifier.padding(PAAppTheme.spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                ) {
+                    Text(
+                        text = "Export, restore & deletion",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onIncludeHomeRefInExportChanged(!includeHomeRefInExport) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = includeHomeRefInExport,
+                            onCheckedChange = onIncludeHomeRefInExportChanged,
+                        )
+                        Text(
+                            text = "Include saved Home map reference in export",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+                    ) {
+                        OutlinedButton(
+                            onClick = onExportBackup,
+                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                        ) {
+                            Text("Export JSON")
+                        }
+                        OutlinedButton(
+                            onClick = onImportBackup,
+                            modifier = Modifier.weight(1f),
+                            shape = CircleShape,
+                        ) {
+                            Text("Import JSON")
+                        }
+                    }
+                    if (!dataStatusMessage.isNullOrBlank()) {
+                        Text(
+                            text = dataStatusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    HorizontalDivider(color = PAAppTheme.colors.borderSubtle)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        TextButton(onClick = onRequestClearActivityOnly) {
+                            Text("Clear activity", color = MaterialTheme.colorScheme.error)
+                        }
+                        TextButton(onClick = onRequestClearPlannerOnly) {
+                            Text("Clear planner", color = MaterialTheme.colorScheme.error)
+                        }
+                        TextButton(onClick = onRequestWipeAllData) {
+                            Text("Delete all local data", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Offline Legal Policies Card
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = PAAppTheme.colors.subtleSurface,
+        ) {
+            Column(
+                modifier = Modifier.padding(PAAppTheme.spacing.md),
+                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+            ) {
+                Text(
+                    text = "Privacy & terms (available offline)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "External policy URL: pending owner configuration before public distribution.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                ) {
+                    TextButton(onClick = onOpenPrivacyPolicy) {
+                        Text("Privacy Policy")
+                    }
+                    TextButton(onClick = onOpenTermsOfUse) {
+                        Text("Terms of Use")
+                    }
+                }
             }
         }
     }

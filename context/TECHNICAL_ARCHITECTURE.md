@@ -215,3 +215,16 @@ Before declaring a phase complete:
 - Do not claim success for commands that were not run.
 
 Exact SDK, dependency and plugin versions must be selected after checking current compatibility. Do not invent version numbers in documentation.
+
+---
+
+## 15. Phase 07 Privacy, Backup, Export/Import & Adaptive Architecture
+
+- **Cloud Backup & D2D Exclusions (`backup_rules.xml`, `data_extraction_rules.xml`):** `AndroidManifest.xml` binds explicit XML exclusion rules so Android Auto Backup and device-to-device transfer omit `databases`, `profile_photos`, `datastore`, and `sharedpref`. Portable transfers happen strictly via user-initiated JSON export/import.
+- **Portable Backup, Retention & Wipe (`core/privacy/PAAppBackupDataManager`):**
+  - Exports structured `schemaVersion = 1` JSON snapshots across Room entities (tasks, occurrences, reminders, focus alarms, activity sessions + route points) and DataStore profile/preferences, excluding saved Home reference coordinates by default unless explicitly opted in.
+  - `parseAndValidateBackup()` strictly validates schema version, JSON structure, enum integrity, and counts before confirming restore (`restoreFromBackup()` remaps IDs safely across foreign keys cleanly inside repositories).
+  - Enforces selected `LocalDataRetention` windows via previewed eligibility counts (`countRetentionEligibleItems`) and user-confirmed pruning (`applyRetentionCleanup`), alongside selective (`clearActivityDataOnly`, `clearPlannerDataOnly`) and full wipe (`wipeAllLocalData(resetToFirstLaunchOnboarding = true)`).
+- **Offline Legal Transparency (`core/privacy/PAAppLegalContent.kt` & `ProfileSettingsSheet` `Access & Data`):** Exposes offline Privacy Policy and Terms of Use modals alongside granular permission status cards (including location precision, Android location services state, exact alarm capability, notification channel access, and activity recognition).
+- **Adaptive Layout System (`core/design/AdaptiveLayout.kt`):** Classifies viewport dimensions into `COMPACT` (`< 600 dp`), `MEDIUM` (`600–839 dp`), and `EXPANDED` (`>= 840 dp`) width classes plus `isShortLandscape` (`height < 480 dp && width >= 560 dp`). `AdaptiveLayoutContainer`, `SignatureBottomDock`, `OnboardingScreen`, `HomeScreen`, `PlannerScreen`, and `ActivityScreen` cap `widthIn(max = ...)` before `fillMaxWidth()` and adapt into clean two-pane splits (`MEDIUM >= 700 dp` and `EXPANDED`) while preserving the three-tab bottom dock and frozen design tokens.
+- **Release Optimization:** Release variant (`app/build.gradle.kts`) enables `isMinifyEnabled = true` and `isShrinkResources = true` with dedicated Room, Compose, DataStore, Play Services Location, and MapLibre ProGuard keep rules in `app/proguard-rules.pro`.

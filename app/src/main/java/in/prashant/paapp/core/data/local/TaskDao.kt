@@ -52,6 +52,12 @@ interface TaskDao {
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun deleteTaskById(id: Long): Int
 
+    @Query("DELETE FROM tasks WHERE repeat_type = 'NONE' AND is_completed = 1 AND scheduled_date < :cutoffDate")
+    suspend fun deleteCompletedOneTimeTasksBefore(cutoffDate: LocalDate): Int
+
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAllTasks(): Int
+
     @Delete
     suspend fun deleteTask(task: TaskEntity): Int
 }

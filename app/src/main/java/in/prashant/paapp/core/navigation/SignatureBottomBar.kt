@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.R
 import `in`.prashant.paapp.core.design.PAAppMotion
 import `in`.prashant.paapp.core.design.PAAppTheme
+import `in`.prashant.paapp.core.design.computeAdaptiveSpec
 import `in`.prashant.paapp.core.design.rememberPrefersReducedMotion
 
 /**
@@ -81,17 +83,29 @@ fun SignatureBottomDock(
     val haptic = LocalHapticFeedback.current
     val selectedIndex = destinations.indexOf(selectedDestination).coerceAtLeast(0)
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(
-                horizontal = PAAppTheme.spacing.screenHorizontal,
-                vertical = PAAppTheme.spacing.sm,
-            ),
-        horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.Center,
     ) {
+        val adaptive = computeAdaptiveSpec(maxWidth = maxWidth, maxHeight = maxHeight)
+        Row(
+            modifier = (
+                if (adaptive.dockMaxWidth != androidx.compose.ui.unit.Dp.Infinity) {
+                    Modifier.widthIn(max = adaptive.dockMaxWidth)
+                } else {
+                    Modifier
+                }
+                )
+                .fillMaxWidth()
+                .padding(
+                    horizontal = PAAppTheme.spacing.screenHorizontal,
+                    vertical = PAAppTheme.spacing.sm,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         Surface(
             modifier = Modifier
                 .weight(1f)
@@ -179,6 +193,7 @@ fun SignatureBottomDock(
                 contentDescription = stringResource(R.string.fab_quick_create_description),
                 modifier = Modifier.size(28.dp),
             )
+        }
         }
     }
 }

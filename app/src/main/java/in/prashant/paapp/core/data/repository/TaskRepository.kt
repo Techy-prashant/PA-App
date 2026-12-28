@@ -48,4 +48,10 @@ interface TaskRepository {
         stopAfterDate: LocalDate,
     ): Boolean
     suspend fun deleteTask(id: Long): Boolean
+    suspend fun deleteCompletedOneTimeBefore(cutoffDate: LocalDate): Int
+    suspend fun deleteAllTasks()
+    suspend fun restoreTasksAndOccurrences(
+        tasks: List<Task>,
+        occurrences: List<TaskOccurrence>,
+    ): Map<Long, Long>
 }

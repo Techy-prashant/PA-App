@@ -23,4 +23,6 @@ interface FocusAlarmRepository {
     suspend fun snoozeAlarm(alarmId: Long): Long?
     suspend fun dismissAlarm(alarmId: Long)
     suspend fun deleteAlarm(alarmId: Long)
+    suspend fun deleteAllAlarms()
+    suspend fun restoreAlarms(alarms: List<FocusAlarm>)
 }

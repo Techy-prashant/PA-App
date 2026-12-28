@@ -48,6 +48,7 @@ import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import `in`.prashant.paapp.core.data.model.Reminder
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.data.model.UserProfile
+import `in`.prashant.paapp.core.design.AdaptiveLayoutContainer
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
@@ -55,6 +56,7 @@ import `in`.prashant.paapp.core.design.UserAvatarView
 import `in`.prashant.paapp.core.design.WarmEditorialBackdrop
 import `in`.prashant.paapp.core.design.editorialEyebrow
 import `in`.prashant.paapp.core.design.tabularNumbers
+import `in`.prashant.paapp.core.privacy.PAAppBackupDataManager
 import `in`.prashant.paapp.feature.profile.ProfileSettingsSheet
 
 @Composable
@@ -83,6 +85,8 @@ fun HomeScreen(
     onAlarmClick: (FocusAlarm) -> Unit = {},
     onSnoozeAlarm: (Long) -> Unit = {},
     onDismissAlarm: (Long) -> Unit = {},
+    backupDataManager: PAAppBackupDataManager? = null,
+    onWipeAllDataCompleted: () -> Unit = {},
 ) {
     var showProfileSettings by rememberSaveable { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -121,100 +125,186 @@ fun HomeScreen(
     }
 
     WarmEditorialBackdrop(modifier = modifier) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(
-                start = PAAppTheme.spacing.screenHorizontal,
-                end = PAAppTheme.spacing.screenHorizontal,
-                top = PAAppTheme.spacing.sm,
-                bottom = bottomContentPadding + PAAppTheme.spacing.md,
-            ),
-            verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
-        ) {
-            item(key = "home_masthead") {
-                HomeCompactMasthead(
-                    dateLabel = uiState.dateLabel,
-                    greeting = uiState.greeting,
-                    avatar = uiState.avatar,
-                    profilePhotoPath = uiState.profilePhotoPath,
-                    onProfileClick = { showProfileSettings = true },
-                )
-            }
+        AdaptiveLayoutContainer { adaptive ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+                contentPadding = PaddingValues(
+                    start = PAAppTheme.spacing.screenHorizontal,
+                    end = PAAppTheme.spacing.screenHorizontal,
+                    top = PAAppTheme.spacing.sm,
+                    bottom = bottomContentPadding + PAAppTheme.spacing.md,
+                ),
+                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+            ) {
+                item(key = "home_masthead") {
+                    HomeCompactMasthead(
+                        dateLabel = uiState.dateLabel,
+                        greeting = uiState.greeting,
+                        avatar = uiState.avatar,
+                        profilePhotoPath = uiState.profilePhotoPath,
+                        onProfileClick = { showProfileSettings = true },
+                    )
+                }
 
-            item(key = "home_local_map") {
-                LocalTravelMapCard(
-                    snapshot = uiState.travelSnapshot,
-                    liveLocationState = uiState.liveLocationState,
-                    themeMode = currentThemeMode,
-                    onRequestLocationPermission = {
-                        locationLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_COARSE_LOCATION,
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                            ),
+                if (adaptive.isTwoPane) {
+                    item(key = "home_two_pane_content") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.lg),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1.05f),
+                                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+                            ) {
+                                LocalTravelMapCard(
+                                    snapshot = uiState.travelSnapshot,
+                                    liveLocationState = uiState.liveLocationState,
+                                    themeMode = currentThemeMode,
+                                    onRequestLocationPermission = {
+                                        locationLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                            ),
+                                        )
+                                    },
+                                    onRetryLocation = onRefreshLocalContext,
+                                    onSetAutoFollow = onSetMapAutoFollow,
+                                    onOpenActivityTab = onNavigateToActivity,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                                ) {
+                                    PlannerAchievementWidget(
+                                        completedCount = uiState.completedTodayCount,
+                                        totalCount = uiState.totalTodayCount,
+                                        progressFraction = uiState.todayProgressFraction,
+                                        overdueCount = uiState.overdueCount,
+                                        onOpenPlanner = onNavigateToPlanner,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ActivityDistanceWidget(
+                                        todaySteps = uiState.travelSnapshot.todaySteps,
+                                        todayDistanceKm = uiState.travelSnapshot.todayDistanceKm,
+                                        dailyGoalType = uiState.dailyGoalType,
+                                        dailyStepGoal = uiState.dailyStepGoal,
+                                        dailyDistanceGoalKm = uiState.dailyDistanceGoalKm,
+                                        onOpenActivity = onNavigateToActivity,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(0.95f),
+                                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+                            ) {
+                                uiState.activeActivitySession?.let { activeSession ->
+                                    ActiveActivityHomeStrip(
+                                        session = activeSession,
+                                        onOpenActivity = onNavigateToActivity,
+                                    )
+                                }
+                                NextUpcomingTaskSection(
+                                    nextTask = uiState.nextUpcomingTask,
+                                    remainingCount = uiState.remainingUpcomingCount,
+                                    referenceDate = uiState.referenceDate,
+                                    referenceTime = uiState.referenceTime,
+                                    onToggleComplete = onToggleTaskCompletion,
+                                    onTaskClick = onTaskClick,
+                                    onOpenPlanner = onNavigateToPlanner,
+                                    onQuickAddTask = onQuickAddTask,
+                                    nextReminder = uiState.nextUpcomingReminder,
+                                    nextAlarm = uiState.nextUpcomingAlarm,
+                                    ringingAlarm = uiState.ringingAlarm,
+                                    onToggleReminderComplete = onToggleReminderCompleted,
+                                    onReminderClick = onReminderClick,
+                                    onAlarmClick = onAlarmClick,
+                                    onSnoozeAlarm = onSnoozeAlarm,
+                                    onDismissAlarm = onDismissAlarm,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "home_local_map") {
+                        LocalTravelMapCard(
+                            snapshot = uiState.travelSnapshot,
+                            liveLocationState = uiState.liveLocationState,
+                            themeMode = currentThemeMode,
+                            onRequestLocationPermission = {
+                                locationLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                    ),
+                                )
+                            },
+                            onRetryLocation = onRefreshLocalContext,
+                            onSetAutoFollow = onSetMapAutoFollow,
+                            onOpenActivityTab = onNavigateToActivity,
                         )
-                    },
-                    onRetryLocation = onRefreshLocalContext,
-                    onSetAutoFollow = onSetMapAutoFollow,
-                    onOpenActivityTab = onNavigateToActivity,
-                )
-            }
+                    }
 
-            item(key = "home_interactive_numbers") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
-                ) {
-                    PlannerAchievementWidget(
-                        completedCount = uiState.completedTodayCount,
-                        totalCount = uiState.totalTodayCount,
-                        progressFraction = uiState.todayProgressFraction,
-                        overdueCount = uiState.overdueCount,
-                        onOpenPlanner = onNavigateToPlanner,
-                        modifier = Modifier.weight(1f),
-                    )
-                    ActivityDistanceWidget(
-                        todaySteps = uiState.travelSnapshot.todaySteps,
-                        todayDistanceKm = uiState.travelSnapshot.todayDistanceKm,
-                        dailyGoalType = uiState.dailyGoalType,
-                        dailyStepGoal = uiState.dailyStepGoal,
-                        dailyDistanceGoalKm = uiState.dailyDistanceGoalKm,
-                        onOpenActivity = onNavigateToActivity,
-                        modifier = Modifier.weight(1f),
-                    )
+                    item(key = "home_interactive_numbers") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                        ) {
+                            PlannerAchievementWidget(
+                                completedCount = uiState.completedTodayCount,
+                                totalCount = uiState.totalTodayCount,
+                                progressFraction = uiState.todayProgressFraction,
+                                overdueCount = uiState.overdueCount,
+                                onOpenPlanner = onNavigateToPlanner,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ActivityDistanceWidget(
+                                todaySteps = uiState.travelSnapshot.todaySteps,
+                                todayDistanceKm = uiState.travelSnapshot.todayDistanceKm,
+                                dailyGoalType = uiState.dailyGoalType,
+                                dailyStepGoal = uiState.dailyStepGoal,
+                                dailyDistanceGoalKm = uiState.dailyDistanceGoalKm,
+                                onOpenActivity = onNavigateToActivity,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    uiState.activeActivitySession?.let { activeSession ->
+                        item(key = "home_active_activity_pill") {
+                            ActiveActivityHomeStrip(
+                                session = activeSession,
+                                onOpenActivity = onNavigateToActivity,
+                            )
+                        }
+                    }
+
+                    item(key = "home_next_upcoming") {
+                        NextUpcomingTaskSection(
+                            nextTask = uiState.nextUpcomingTask,
+                            remainingCount = uiState.remainingUpcomingCount,
+                            referenceDate = uiState.referenceDate,
+                            referenceTime = uiState.referenceTime,
+                            onToggleComplete = onToggleTaskCompletion,
+                            onTaskClick = onTaskClick,
+                            onOpenPlanner = onNavigateToPlanner,
+                            onQuickAddTask = onQuickAddTask,
+                            nextReminder = uiState.nextUpcomingReminder,
+                            nextAlarm = uiState.nextUpcomingAlarm,
+                            ringingAlarm = uiState.ringingAlarm,
+                            onToggleReminderComplete = onToggleReminderCompleted,
+                            onReminderClick = onReminderClick,
+                            onAlarmClick = onAlarmClick,
+                            onSnoozeAlarm = onSnoozeAlarm,
+                            onDismissAlarm = onDismissAlarm,
+                        )
+                    }
                 }
-            }
-
-            uiState.activeActivitySession?.let { activeSession ->
-                item(key = "home_active_activity_pill") {
-                    ActiveActivityHomeStrip(
-                        session = activeSession,
-                        onOpenActivity = onNavigateToActivity,
-                    )
-                }
-            }
-
-            item(key = "home_next_upcoming") {
-                NextUpcomingTaskSection(
-                    nextTask = uiState.nextUpcomingTask,
-                    remainingCount = uiState.remainingUpcomingCount,
-                    referenceDate = uiState.referenceDate,
-                    referenceTime = uiState.referenceTime,
-                    onToggleComplete = onToggleTaskCompletion,
-                    onTaskClick = onTaskClick,
-                    onOpenPlanner = onNavigateToPlanner,
-                    onQuickAddTask = onQuickAddTask,
-                    nextReminder = uiState.nextUpcomingReminder,
-                    nextAlarm = uiState.nextUpcomingAlarm,
-                    ringingAlarm = uiState.ringingAlarm,
-                    onToggleReminderComplete = onToggleReminderCompleted,
-                    onReminderClick = onReminderClick,
-                    onAlarmClick = onAlarmClick,
-                    onSnoozeAlarm = onSnoozeAlarm,
-                    onDismissAlarm = onDismissAlarm,
-                )
             }
         }
     }
@@ -235,6 +325,10 @@ fun HomeScreen(
             hasCurrentFixForRecalibration = uiState.liveLocationState.currentLocation != null,
             onRecalibrateHomeReference = onRecalibrateHomeReference,
             onResetHomeReference = onResetHomeReference,
+            isLocationServicesEnabled = uiState.liveLocationState.availabilityState != `in`.prashant.paapp.core.data.model.LocationAvailabilityState.SERVICES_DISABLED,
+            locationPermissionState = uiState.liveLocationState.permissionState,
+            backupDataManager = backupDataManager,
+            onWipeAllDataCompleted = onWipeAllDataCompleted,
         )
     }
 }

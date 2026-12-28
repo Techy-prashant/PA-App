@@ -296,5 +296,17 @@ class TaskEditorViewModelTest {
             tasks.value = tasks.value.filterNot { it.id == id }
             return tasks.value.size < before
         }
+
+        override suspend fun deleteCompletedOneTimeBefore(cutoffDate: LocalDate): Int = 0
+
+        override suspend fun deleteAllTasks() {
+            tasks.value = emptyList()
+            occurrences.value = emptyList()
+        }
+
+        override suspend fun restoreTasksAndOccurrences(
+            tasks: List<Task>,
+            occurrences: List<TaskOccurrence>,
+        ): Map<Long, Long> = emptyMap()
     }
 }

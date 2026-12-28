@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDate
 
 @Dao
 interface ReminderDao {
@@ -33,4 +34,10 @@ interface ReminderDao {
 
     @Query("DELETE FROM reminders WHERE id = :reminderId")
     suspend fun deleteReminderById(reminderId: Long)
+
+    @Query("DELETE FROM reminders WHERE is_completed = 1 AND scheduled_date < :cutoffDate")
+    suspend fun deleteCompletedRemindersBefore(cutoffDate: LocalDate): Int
+
+    @Query("DELETE FROM reminders")
+    suspend fun deleteAllReminders()
 }

@@ -76,6 +76,12 @@ class ActivitySessionTracker(
     private val cancelNotificationHandler: (Context) -> Unit = { ctx ->
         PAAppNotificationManager.cancelActivityNotification(ctx)
     },
+    private val hasLocationPermission: () -> Boolean = {
+        PermissionStatusHelper.hasLocationPermission(context.applicationContext)
+    },
+    private val isLocationServicesEnabled: () -> Boolean = {
+        PermissionStatusHelper.isLocationServicesEnabled(context.applicationContext)
+    },
 ) : ActivitySessionController {
 
     private val appContext = context.applicationContext
@@ -99,8 +105,8 @@ class ActivitySessionTracker(
     }
 
     override fun refreshCapabilities() {
-        val locPerm = PermissionStatusHelper.hasLocationPermission(appContext)
-        val locServices = PermissionStatusHelper.isLocationServicesEnabled(appContext)
+        val locPerm = hasLocationPermission()
+        val locServices = isLocationServicesEnabled()
         val stepAvail = stepSensorMonitor.availability()
         _trackingState.update { state ->
             state.copy(
@@ -131,8 +137,8 @@ class ActivitySessionTracker(
                     isForegroundServiceActive = false,
                     trackingNotice = buildNotice(
                         session = null,
-                        locPerm = PermissionStatusHelper.hasLocationPermission(appContext),
-                        locServices = PermissionStatusHelper.isLocationServicesEnabled(appContext),
+                        locPerm = hasLocationPermission(),
+                        locServices = isLocationServicesEnabled(),
                         stepAvail = stepSensorMonitor.availability(),
                     ),
                 )
@@ -145,8 +151,8 @@ class ActivitySessionTracker(
         if (routePoints.isNotEmpty()) {
             latestPrecision = routePoints.last().precision
         }
-        val locPerm = PermissionStatusHelper.hasLocationPermission(appContext)
-        val locServices = PermissionStatusHelper.isLocationServicesEnabled(appContext)
+        val locPerm = hasLocationPermission()
+        val locServices = isLocationServicesEnabled()
         val stepAvail = stepSensorMonitor.availability()
         val elapsed = ActivityMetricsCalculator.currentActiveDurationMillis(session, clock.millis())
 
@@ -175,8 +181,8 @@ class ActivitySessionTracker(
     ): Result<Long> = runCatching {
         refreshCapabilities()
         pendingOutlier = null
-        val locGranted = PermissionStatusHelper.hasLocationPermission(appContext)
-        val locEnabled = PermissionStatusHelper.isLocationServicesEnabled(appContext)
+        val locGranted = hasLocationPermission()
+        val locEnabled = isLocationServicesEnabled()
         val trackRoute = wantRouteTracking && locGranted && locEnabled
         val stepAvail = stepSensorMonitor.availability()
         val stepsAvailable = stepAvail == StepSensorAvailability.AVAILABLE
@@ -224,8 +230,8 @@ class ActivitySessionTracker(
         val current = activityRepository.getInProgressSession() ?: return
         if (current.status != ActivitySessionStatus.PAUSED) return
         refreshCapabilities()
-        val locGranted = PermissionStatusHelper.hasLocationPermission(appContext)
-        val locEnabled = PermissionStatusHelper.isLocationServicesEnabled(appContext)
+        val locGranted = hasLocationPermission()
+        val locEnabled = isLocationServicesEnabled()
         val profile = userProfileRepository.userProfile.first()
         val trackRoute = (current.routeTrackingEnabled || profile.routeTrackingEnabled) && locGranted && locEnabled
         val stepsAvailable = stepSensorMonitor.availability() == StepSensorAvailability.AVAILABLE

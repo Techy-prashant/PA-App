@@ -74,4 +74,7 @@ interface FocusAlarmDao {
 
     @Query("DELETE FROM focus_alarms WHERE id = :alarmId")
     suspend fun deleteAlarmById(alarmId: Long)
+
+    @Query("DELETE FROM focus_alarms")
+    suspend fun deleteAllAlarms()
 }

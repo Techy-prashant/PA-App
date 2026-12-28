@@ -49,6 +49,7 @@ import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
 import `in`.prashant.paapp.core.location.LiveLocationRepository
 import `in`.prashant.paapp.core.location.NoOpLiveLocationRepository
+import `in`.prashant.paapp.core.privacy.PAAppBackupDataManager
 import `in`.prashant.paapp.core.scheduling.NoOpReminderAlarmScheduler
 import `in`.prashant.paapp.core.scheduling.ReminderAlarmScheduler
 import `in`.prashant.paapp.core.di.AppContainer
@@ -128,6 +129,15 @@ class PAAppShellNavigationTest {
             override val userProfileRepository: UserProfileRepository = profileRepo
             override val foundationShellRepository: FoundationShellRepository = shellRepo
             override val liveLocationRepository: LiveLocationRepository = NoOpLiveLocationRepository()
+            override val backupDataManager: PAAppBackupDataManager = PAAppBackupDataManager(
+                taskRepository = taskRepo,
+                reminderRepository = reminderRepo,
+                focusAlarmRepository = alarmRepo,
+                activityRepository = activityRepo,
+                userProfileRepository = profileRepo,
+                userPreferencesRepository = prefsRepo,
+                sessionController = tracker,
+            )
         }
     }
 

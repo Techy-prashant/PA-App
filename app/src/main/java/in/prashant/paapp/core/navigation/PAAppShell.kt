@@ -248,6 +248,8 @@ fun PAAppShell(
                     },
                     onSnoozeAlarm = homeViewModel::snoozeAlarm,
                     onDismissAlarm = homeViewModel::dismissAlarm,
+                    backupDataManager = appContainer.backupDataManager,
+                    onWipeAllDataCompleted = onReplayOnboarding,
                     onReplayOnboarding = onReplayOnboarding,
                     onDeleteProfileData = homeViewModel::deleteProfileData,
                     onToggleTaskCompletion = homeViewModel::toggleItemCompletion,

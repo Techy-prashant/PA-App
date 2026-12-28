@@ -67,6 +67,7 @@ import `in`.prashant.paapp.core.data.model.ResolvedSchedulePrecision
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppIllustratedEmptyState
+import `in`.prashant.paapp.core.design.AdaptiveLayoutContainer
 import `in`.prashant.paapp.core.design.PAAppSectionHeader
 import `in`.prashant.paapp.core.design.PAAppSurfaceCard
 import `in`.prashant.paapp.core.design.PAAppTheme
@@ -109,19 +110,20 @@ fun PlannerScreen(
     }
 
     WarmEditorialBackdrop(modifier = modifier) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(
-                start = PAAppTheme.spacing.screenHorizontal,
-                end = PAAppTheme.spacing.screenHorizontal,
-                top = PAAppTheme.spacing.md,
-                bottom = bottomContentPadding + PAAppTheme.spacing.md,
-            ),
-            verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
-        ) {
-            item(key = "planner_header") {
+        AdaptiveLayoutContainer { adaptive ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+                contentPadding = PaddingValues(
+                    start = PAAppTheme.spacing.screenHorizontal,
+                    end = PAAppTheme.spacing.screenHorizontal,
+                    top = PAAppTheme.spacing.md,
+                    bottom = bottomContentPadding + PAAppTheme.spacing.md,
+                ),
+                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+            ) {
+                item(key = "planner_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -226,6 +228,153 @@ fun PlannerScreen(
                     )
                 }
             } else if (!uiState.isLoading) {
+                if (adaptive.isTwoPane) {
+                    item(key = "planner_two_pane_content") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.lg),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1.05f),
+                                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+                            ) {
+                                when (val filter = uiState.filter) {
+                                    PlannerFilter.All -> {
+                                        val todayTimed = uiState.todayTasks.filter { it.effectiveTime != null }
+                                        val todayUntimed = uiState.todayTasks.filter { it.effectiveTime == null }
+                                        TaskColumnSection(
+                                            title = if (todayUntimed.isEmpty()) "Today" else "Today · Timed",
+                                            items = todayTimed,
+                                            referenceDate = uiState.referenceDate,
+                                            referenceTime = uiState.referenceTime,
+                                            onItemClick = onItemClick,
+                                            onToggleItemCompletion = onToggleItemCompletion,
+                                        )
+                                        TaskColumnSection(
+                                            title = if (todayTimed.isEmpty()) "Today" else "Today · Any time",
+                                            items = todayUntimed,
+                                            referenceDate = uiState.referenceDate,
+                                            referenceTime = uiState.referenceTime,
+                                            onItemClick = onItemClick,
+                                            onToggleItemCompletion = onToggleItemCompletion,
+                                        )
+                                        TaskColumnSection(
+                                            title = "Upcoming",
+                                            items = uiState.upcomingTasks,
+                                            referenceDate = uiState.referenceDate,
+                                            referenceTime = uiState.referenceTime,
+                                            onItemClick = onItemClick,
+                                            onToggleItemCompletion = onToggleItemCompletion,
+                                        )
+                                        TaskColumnSection(
+                                            title = "Completed",
+                                            items = uiState.completedTasks,
+                                            referenceDate = uiState.referenceDate,
+                                            referenceTime = uiState.referenceTime,
+                                            onItemClick = onItemClick,
+                                            onToggleItemCompletion = onToggleItemCompletion,
+                                        )
+                                        TaskColumnSection(
+                                            title = "Skipped",
+                                            items = uiState.skippedTasks,
+                                            referenceDate = uiState.referenceDate,
+                                            referenceTime = uiState.referenceTime,
+                                            onItemClick = onItemClick,
+                                            onToggleItemCompletion = onToggleItemCompletion,
+                                        )
+                                    }
+
+                                    is PlannerFilter.ByDate -> {
+                                        val dateLabel = TaskDateTimeUtils.formatDueDate(filter.date, uiState.referenceDate)
+                                        TaskColumnSection(
+                                            title = "$dateLabel · Timed",
+                                            items = uiState.filteredTimedTasks,
+                                            referenceDate = uiState.referenceDate,
+                                            referenceTime = uiState.referenceTime,
+                                            onItemClick = onItemClick,
+                                            onToggleItemCompletion = onToggleItemCompletion,
+                                        )
+                                        TaskColumnSection(
+                                            title = if (uiState.filteredTimedTasks.isEmpty()) dateLabel else "Any time",
+                                            items = uiState.filteredUntimedTasks,
+                                            referenceDate = uiState.referenceDate,
+                                            referenceTime = uiState.referenceTime,
+                                            onItemClick = onItemClick,
+                                            onToggleItemCompletion = onToggleItemCompletion,
+                                        )
+                                        TaskColumnSection(
+                                            title = "Completed",
+                                            items = uiState.filteredCompletedTasks,
+                                            referenceDate = uiState.referenceDate,
+                                            referenceTime = uiState.referenceTime,
+                                            onItemClick = onItemClick,
+                                            onToggleItemCompletion = onToggleItemCompletion,
+                                        )
+                                        TaskColumnSection(
+                                            title = "Skipped",
+                                            items = uiState.filteredSkippedTasks,
+                                            referenceDate = uiState.referenceDate,
+                                            referenceTime = uiState.referenceTime,
+                                            onItemClick = onItemClick,
+                                            onToggleItemCompletion = onToggleItemCompletion,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(0.95f),
+                                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+                            ) {
+                                when (uiState.filter) {
+                                    PlannerFilter.All -> {
+                                        ReminderColumnSection(
+                                            title = "Reminders",
+                                            items = uiState.activeReminders,
+                                            referenceDate = uiState.referenceDate,
+                                            onReminderClick = onReminderClick,
+                                            onToggleCompleted = onToggleReminderCompleted,
+                                        )
+                                        FocusAlarmColumnSection(
+                                            title = "Focus alarms",
+                                            items = uiState.focusAlarms,
+                                            onAlarmClick = onAlarmClick,
+                                            onToggleEnabled = onToggleAlarmEnabled,
+                                            onSnoozeAlarm = onSnoozeAlarm,
+                                            onDismissAlarm = onDismissAlarm,
+                                        )
+                                        ReminderColumnSection(
+                                            title = "Completed reminders",
+                                            items = uiState.completedReminders,
+                                            referenceDate = uiState.referenceDate,
+                                            onReminderClick = onReminderClick,
+                                            onToggleCompleted = onToggleReminderCompleted,
+                                        )
+                                    }
+
+                                    is PlannerFilter.ByDate -> {
+                                        ReminderColumnSection(
+                                            title = "Reminders",
+                                            items = uiState.filteredReminders,
+                                            referenceDate = uiState.referenceDate,
+                                            onReminderClick = onReminderClick,
+                                            onToggleCompleted = onToggleReminderCompleted,
+                                        )
+                                        FocusAlarmColumnSection(
+                                            title = "Focus alarms",
+                                            items = uiState.filteredFocusAlarms,
+                                            onAlarmClick = onAlarmClick,
+                                            onToggleEnabled = onToggleAlarmEnabled,
+                                            onSnoozeAlarm = onSnoozeAlarm,
+                                            onDismissAlarm = onDismissAlarm,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
                 when (val filter = uiState.filter) {
                     PlannerFilter.All -> {
                         val todayTimed = uiState.todayTasks.filter { it.effectiveTime != null }
@@ -359,8 +508,83 @@ fun PlannerScreen(
                         )
                     }
                 }
+                }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun TaskColumnSection(
+    title: String,
+    items: List<ScheduledTaskItem>,
+    referenceDate: LocalDate,
+    referenceTime: LocalTime,
+    onItemClick: (ScheduledTaskItem) -> Unit,
+    onToggleItemCompletion: (ScheduledTaskItem) -> Unit,
+) {
+    if (items.isEmpty()) return
+    PAAppSectionHeader(
+        title = title,
+        subtitle = "${items.size} task${if (items.size == 1) "" else "s"}",
+    )
+    items.forEach { item ->
+        TaskRowCard(
+            item = item,
+            referenceDate = referenceDate,
+            referenceTime = referenceTime,
+            onToggleComplete = { onToggleItemCompletion(item) },
+            onClick = { onItemClick(item) },
+        )
+    }
+}
+
+@Composable
+private fun ReminderColumnSection(
+    title: String,
+    items: List<ReminderUiItem>,
+    referenceDate: LocalDate,
+    onReminderClick: (Reminder) -> Unit,
+    onToggleCompleted: (Reminder) -> Unit,
+) {
+    if (items.isEmpty()) return
+    PAAppSectionHeader(
+        title = title,
+        subtitle = "${items.size} reminder${if (items.size == 1) "" else "s"}",
+    )
+    items.forEach { item ->
+        ReminderRowCard(
+            item = item,
+            referenceDate = referenceDate,
+            onToggleCompleted = { onToggleCompleted(item.reminder) },
+            onClick = { onReminderClick(item.reminder) },
+        )
+    }
+}
+
+@Composable
+private fun FocusAlarmColumnSection(
+    title: String,
+    items: List<FocusAlarmUiItem>,
+    onAlarmClick: (FocusAlarm) -> Unit,
+    onToggleEnabled: (FocusAlarm, Boolean) -> Unit,
+    onSnoozeAlarm: (Long) -> Unit,
+    onDismissAlarm: (Long) -> Unit,
+) {
+    if (items.isEmpty()) return
+    PAAppSectionHeader(
+        title = title,
+        subtitle = "${items.size} alarm${if (items.size == 1) "" else "s"}",
+    )
+    items.forEach { item ->
+        FocusAlarmRowCard(
+            item = item,
+            onClick = { onAlarmClick(item.alarm) },
+            onToggleEnabled = { enabled -> onToggleEnabled(item.alarm, enabled) },
+            onSnoozeAlarm = { onSnoozeAlarm(item.alarm.id) },
+            onDismissAlarm = { onDismissAlarm(item.alarm.id) },
+        )
     }
 }
 

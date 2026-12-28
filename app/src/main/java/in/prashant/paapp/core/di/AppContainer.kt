@@ -23,6 +23,7 @@ import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.location.FusedLiveLocationRepository
 import `in`.prashant.paapp.core.location.LiveLocationRepository
+import `in`.prashant.paapp.core.privacy.PAAppBackupDataManager
 import `in`.prashant.paapp.core.scheduling.AndroidReminderAlarmScheduler
 import `in`.prashant.paapp.core.scheduling.ReminderAlarmScheduler
 
@@ -38,6 +39,7 @@ interface AppContainer {
     val userProfileRepository: UserProfileRepository
     val foundationShellRepository: FoundationShellRepository
     val liveLocationRepository: LiveLocationRepository
+    val backupDataManager: PAAppBackupDataManager
 }
 
 class DefaultAppContainer(
@@ -113,6 +115,19 @@ class DefaultAppContainer(
             activityRepository = activityRepository,
             userProfileRepository = userProfileRepository,
             stepSensorMonitor = stepSensorMonitor,
+        )
+    }
+
+    override val backupDataManager: PAAppBackupDataManager by lazy {
+        PAAppBackupDataManager(
+            taskRepository = taskRepository,
+            reminderRepository = reminderRepository,
+            focusAlarmRepository = focusAlarmRepository,
+            activityRepository = activityRepository,
+            userProfileRepository = userProfileRepository,
+            userPreferencesRepository = userPreferencesRepository,
+            liveLocationRepository = liveLocationRepository,
+            sessionController = activitySessionTracker,
         )
     }
 }

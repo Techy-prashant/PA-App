@@ -102,4 +102,28 @@ class OfflineReminderRepository(
             scheduler.cancelReminder(entity.id)
         }
     }
+
+    override suspend fun deleteCompletedBefore(cutoffDate: LocalDate): Int =
+        reminderDao.deleteCompletedRemindersBefore(cutoffDate)
+
+    override suspend fun deleteAllReminders() {
+        reminderDao.getAllRemindersSnapshot().forEach { scheduler.cancelReminder(it.id) }
+        reminderDao.deleteAllReminders()
+    }
+
+    override suspend fun restoreReminders(
+        reminders: List<Reminder>,
+        taskIdMap: Map<Long, Long>,
+    ) {
+        reminders.forEach { rem ->
+            val mappedLinked = rem.linkedTaskId?.let { oldId -> taskIdMap[oldId] }
+            val entity = rem.copy(id = 0L, linkedTaskId = mappedLinked).toEntity()
+            val newId = reminderDao.insertReminder(entity)
+            reminderDao.getReminderById(newId)?.toModel()?.let { saved ->
+                if (!saved.isCompleted) {
+                    scheduler.scheduleReminder(saved)
+                }
+            }
+        }
+    }
 }

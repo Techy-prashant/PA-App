@@ -3,6 +3,7 @@ package `in`.prashant.paapp.core.data.repository
 import `in`.prashant.paapp.core.data.local.TaskDao
 import `in`.prashant.paapp.core.data.local.TaskEntity
 import `in`.prashant.paapp.core.data.local.TaskOccurrenceDao
+import `in`.prashant.paapp.core.data.local.TaskOccurrenceEntity
 import `in`.prashant.paapp.core.data.local.toDomain
 import `in`.prashant.paapp.core.data.local.toEntity
 import `in`.prashant.paapp.core.data.model.OccurrenceStatus
@@ -212,5 +213,39 @@ class OfflineTaskRepository(
     override suspend fun deleteTask(id: Long): Boolean {
         onBeforeDeleteTask?.invoke(id)
         return taskDao.deleteTaskById(id) > 0
+    }
+
+    override suspend fun deleteCompletedOneTimeBefore(cutoffDate: LocalDate): Int =
+        taskDao.deleteCompletedOneTimeTasksBefore(cutoffDate)
+
+    override suspend fun deleteAllTasks() {
+        taskDao.deleteAllTasks()
+    }
+
+    override suspend fun restoreTasksAndOccurrences(
+        tasks: List<Task>,
+        occurrences: List<TaskOccurrence>,
+    ): Map<Long, Long> {
+        val idMap = mutableMapOf<Long, Long>()
+        tasks.forEach { task ->
+            val newId = taskDao.insertTask(task.copy(id = 0L).toEntity())
+            idMap[task.id] = newId
+        }
+        val occDao = taskOccurrenceDao ?: return idMap
+        occurrences.forEach { occ ->
+            val mappedTaskId = idMap[occ.taskId] ?: return@forEach
+            occDao.insertOccurrence(
+                TaskOccurrenceEntity(
+                    id = 0L,
+                    taskId = mappedTaskId,
+                    originalDate = occ.originalDate,
+                    status = occ.status,
+                    rescheduledDate = occ.rescheduledDate,
+                    rescheduledTime = occ.rescheduledTime,
+                    updatedAt = occ.updatedAt,
+                ),
+            )
+        }
+        return idMap
     }
 }

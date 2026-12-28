@@ -148,3 +148,15 @@
 | **SCOPE-03** | Engineering | Exact alarm & full-screen intent UX | Resolved in DEC-013 with transparent exact-alarm fallback + Settings link; refine OEM battery guidance later |
 | **SCOPE-04** | Product | Retention period semantics & export format | Retention window vs aggregation view (Activity phase) |
 | **SCOPE-05** | Engineering | Activity-session Health Connect & route recording scope | Sensor vs Health Connect & Activity route persistence (Activity phase) |
+
+---
+
+### DEC-015 — Privacy Hardening, Portable Backup, Adaptive Layouts & Release Readiness (Phase 07)
+- **Date:** 2026-12-28
+- **Status:** Approved / Implemented
+- **Decision:**
+  - Harden local privacy via explicit `backup_rules.xml` and `data_extraction_rules.xml` exclusions (omitting Room databases, DataStore preferences, and local profile photos from Android cloud backup & D2D transfer) and expose a complete local-first Privacy & Data Centre (`Settings -> Access & Data`) backed by `PAAppBackupDataManager`.
+  - Support portable `schemaVersion = 1` JSON export (excluding Home reference coordinates unless explicitly opted in), validated import preview/restore, user-confirmed retention cleanup matching `LocalDataRetention`, selective planner/activity clearing, and full wipe returning to first-launch onboarding, alongside offline Privacy Policy & Terms of Use readers (`PRIVACY_POLICY.md`, `TERMS_OF_USE.md`) with clear `[TODO]` owner identity/URL placeholders.
+  - Introduce `PAAppWidthClass` (`COMPACT`, `MEDIUM`, `EXPANDED`, `isShortLandscape`) via `AdaptiveLayout.kt` to adapt Home, Planner, Activity, Onboarding, and `SignatureBottomDock` (`460.dp` capped dock) for phones, landscape, foldables, and tablets without altering the approved frozen theme or three-tab bottom navigation.
+  - Enable R8 code & resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`) with explicit `proguard-rules.pro` rules, produce unsigned release APK/AAB verification artifacts (`context/RELEASE_READINESS.md`), and publish an evidence-only `context/DEVICE_COMPATIBILITY_MATRIX.md` separating verified emulator/test checks from unverified physical-hardware targets.
+- **Rationale:** Ensures truthful privacy disclosures, portable user data ownership, responsive multi-form-factor usability, zero lint errors/warnings, and transparent Google Play / physical-device readiness without inventing unverified claims or external accounts.

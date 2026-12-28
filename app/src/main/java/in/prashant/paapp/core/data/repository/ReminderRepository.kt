@@ -23,4 +23,10 @@ interface ReminderRepository {
     suspend fun setReminderCompleted(reminderId: Long, completed: Boolean)
     suspend fun deleteReminder(reminderId: Long)
     suspend fun cancelScheduledForTask(taskId: Long)
+    suspend fun deleteCompletedBefore(cutoffDate: LocalDate): Int
+    suspend fun deleteAllReminders()
+    suspend fun restoreReminders(
+        reminders: List<Reminder>,
+        taskIdMap: Map<Long, Long>,
+    )
 }

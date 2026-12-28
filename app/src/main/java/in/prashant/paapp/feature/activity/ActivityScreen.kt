@@ -72,6 +72,7 @@ import `in`.prashant.paapp.core.data.model.ActivitySessionStatus
 import `in`.prashant.paapp.core.data.model.ActivityType
 import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.design.ActivityTrailIllustration
+import `in`.prashant.paapp.core.design.AdaptiveLayoutContainer
 import `in`.prashant.paapp.core.design.AnimatedProgressArc
 import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppIllustratedEmptyState
@@ -163,35 +164,235 @@ fun ActivityScreen(
     }
 
     WarmEditorialBackdrop(modifier = modifier) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(
-                start = PAAppTheme.spacing.screenHorizontal,
-                end = PAAppTheme.spacing.screenHorizontal,
-                top = PAAppTheme.spacing.md,
-                bottom = bottomContentPadding + PAAppTheme.spacing.md,
-            ),
-            verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
-        ) {
-            item(key = "activity_header") {
-                Column(verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xxs)) {
-                    Text(
-                        text = "ACTIVITY",
-                        style = MaterialTheme.typography.labelSmall.editorialEyebrow(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "Movement & trail history",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.semantics { heading() },
-                    )
+        AdaptiveLayoutContainer { adaptive ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding(),
+                contentPadding = PaddingValues(
+                    start = PAAppTheme.spacing.screenHorizontal,
+                    end = PAAppTheme.spacing.screenHorizontal,
+                    top = PAAppTheme.spacing.md,
+                    bottom = bottomContentPadding + PAAppTheme.spacing.md,
+                ),
+                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+            ) {
+                item(key = "activity_header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xxs)) {
+                        Text(
+                            text = "ACTIVITY",
+                            style = MaterialTheme.typography.labelSmall.editorialEyebrow(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "Movement & trail history",
+                            style = MaterialTheme.typography.displaySmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                    }
                 }
-            }
 
-            item(key = "activity_session_studio") {
+                if (adaptive.isTwoPane) {
+                    item(key = "activity_two_pane_content") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.lg),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(0.95f),
+                                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+                            ) {
+                                val activeSession = uiState.trackingState.activeSession
+                                if (activeSession != null) {
+                                    ActiveSessionBannerCard(
+                                        session = activeSession,
+                                        liveElapsedMillis = uiState.trackingState.liveElapsedMillis,
+                                        routePoints = uiState.trackingState.routePoints,
+                                        isForegroundServiceActive = uiState.trackingState.isForegroundServiceActive,
+                                        trackingNotice = uiState.trackingState.trackingNotice,
+                                        onPause = onPauseSession,
+                                        onResume = onResumeSession,
+                                        onFinish = onFinishSession,
+                                    )
+                                } else {
+                                    ActivityIdleLauncherCard(
+                                        dailyGoalType = uiState.dailyGoalType,
+                                        dailyStepGoal = uiState.dailyStepGoal,
+                                        dailyDistanceGoalKm = uiState.dailyDistanceGoalKm,
+                                        goalProgress = goalProgress,
+                                        selectedType = uiState.selectedStartType,
+                                        wantRouteTracking = uiState.wantRouteTracking,
+                                        trackingState = uiState.trackingState,
+                                        onSelectType = onSelectStartType,
+                                        onRouteChipClick = {
+                                            if (!uiState.trackingState.locationPermissionGranted) {
+                                                locationLauncher.launch(
+                                                    arrayOf(
+                                                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                                    ),
+                                                )
+                                            } else if (!uiState.trackingState.locationServicesEnabled) {
+                                                runCatching {
+                                                    context.startActivity(
+                                                        Intent(PermissionStatusHelper.locationSettingsIntent()),
+                                                    )
+                                                }
+                                            } else {
+                                                onToggleWantRouteTracking(!uiState.wantRouteTracking)
+                                            }
+                                        },
+                                        onStepChipClick = {
+                                            if (uiState.trackingState.stepSensorAvailability == StepSensorAvailability.PERMISSION_REQUIRED) {
+                                                val perm = PermissionStatusHelper.activityPermissionNameOrNull()
+                                                if (perm != null) {
+                                                    activityRecognitionLauncher.launch(perm)
+                                                }
+                                            }
+                                        },
+                                        onStartSession = onStartSession,
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.sm),
+                                ) {
+                                    MetricEditorialBand(
+                                        label = "Steps today",
+                                        value = uiState.stepsDisplay,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    MetricEditorialBand(
+                                        label = "Distance",
+                                        value = uiState.distanceDisplay,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1.05f),
+                                verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md),
+                            ) {
+                                PAAppSectionHeader(title = "History by date")
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        ActivityHistoryPeriod.entries.forEach { period ->
+                                            val selected = period == uiState.selectedPeriod
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = if (selected) {
+                                                    PAAppTheme.colors.highlight
+                                                } else {
+                                                    PAAppTheme.colors.cardSurface
+                                                },
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (selected) PAAppTheme.colors.highlight else PAAppTheme.colors.borderSubtle,
+                                                ),
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { onPeriodSelected(period) },
+                                            ) {
+                                                Text(
+                                                    text = period.label,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (selected) {
+                                                        PAAppTheme.colors.onHighlight
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        IconButton(
+                                            onClick = onPreviousPeriod,
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                                contentDescription = "Previous period",
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = onNextPeriod,
+                                            modifier = Modifier.size(34.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                contentDescription = "Next period",
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (uiState.selectedPeriod == ActivityHistoryPeriod.DAILY) {
+                                    LazyRow(
+                                        state = historyRowState,
+                                        horizontalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.xs),
+                                    ) {
+                                        items(
+                                            items = uiState.weekDays,
+                                            key = { it.date.toString() },
+                                        ) { day ->
+                                            HistoryDatePill(
+                                                day = day,
+                                                selected = day.date == uiState.selectedHistoryDate,
+                                                onClick = { onHistoryDateSelected(day.date) },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (uiState.sessions.isNotEmpty() || uiState.selectedPeriod != ActivityHistoryPeriod.DAILY) {
+                                    PeriodSummaryBanner(
+                                        periodTitle = uiState.periodTitle,
+                                        summary = uiState.periodSummary,
+                                    )
+                                }
+
+                                if (uiState.sessions.isEmpty()) {
+                                    PAAppIllustratedEmptyState(
+                                        illustration = { ActivityTrailIllustration() },
+                                        title = "No recorded activity",
+                                        message = when (uiState.selectedPeriod) {
+                                            ActivityHistoryPeriod.DAILY -> "Nothing logged for ${uiState.selectedHistoryDate}."
+                                            ActivityHistoryPeriod.WEEKLY -> "Nothing logged for ${uiState.periodTitle}."
+                                            ActivityHistoryPeriod.MONTHLY -> "Nothing logged in ${uiState.periodTitle}."
+                                        },
+                                    )
+                                } else {
+                                    uiState.sessions.forEach { session ->
+                                        ActivityHistorySessionRow(
+                                            session = session,
+                                            onClick = { onOpenSessionDetail(session.id) },
+                                            onDeleteClick = { onRequestDeleteSession(session.id) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                item(key = "activity_session_studio") {
                 val activeSession = uiState.trackingState.activeSession
                 if (activeSession != null) {
                     ActiveSessionBannerCard(
@@ -385,7 +586,9 @@ fun ActivityScreen(
                         onDeleteClick = { onRequestDeleteSession(session.id) },
                     )
                 }
+                }
             }
+        }
         }
     }
 
