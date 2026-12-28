@@ -120,6 +120,7 @@ fun PAAppShell(
             reminderRepository = appContainer.reminderRepository,
             focusAlarmRepository = appContainer.focusAlarmRepository,
             scheduler = appContainer.reminderAlarmScheduler,
+            activityRepository = appContainer.activityRepository,
         ),
     )
     val plannerViewModel: PlannerViewModel = viewModel(
@@ -135,6 +136,8 @@ fun PAAppShell(
         factory = ActivityViewModel.provideFactory(
             shellRepository = appContainer.foundationShellRepository,
             userProfileRepository = appContainer.userProfileRepository,
+            activityRepository = appContainer.activityRepository,
+            sessionController = appContainer.activitySessionTracker,
         ),
     )
     val taskEditorViewModel: TaskEditorViewModel = viewModel(
@@ -313,6 +316,21 @@ fun PAAppShell(
                     uiState = activityUiState,
                     onHistoryDateSelected = activityViewModel::selectHistoryDate,
                     bottomContentPadding = bottomClearance,
+                    onPeriodSelected = activityViewModel::selectPeriod,
+                    onPreviousPeriod = activityViewModel::previousPeriod,
+                    onNextPeriod = activityViewModel::nextPeriod,
+                    onSelectStartType = activityViewModel::selectActivityType,
+                    onToggleWantRouteTracking = activityViewModel::setWantRouteTracking,
+                    onStartSession = activityViewModel::startSession,
+                    onPauseSession = activityViewModel::pauseSession,
+                    onResumeSession = activityViewModel::resumeSession,
+                    onFinishSession = { activityViewModel.finishSession() },
+                    onOpenSessionDetail = activityViewModel::openSessionDetail,
+                    onCloseSessionDetail = activityViewModel::closeSessionDetail,
+                    onRequestDeleteSession = activityViewModel::requestDeleteSession,
+                    onDismissDeleteSession = activityViewModel::dismissDeleteSession,
+                    onConfirmDeleteSession = activityViewModel::confirmDeleteSession,
+                    onRefreshCapabilities = activityViewModel::refreshTrackingCapabilities,
                 )
             }
         }
@@ -347,11 +365,7 @@ fun PAAppShell(
                             showFocusAlarmEditor = true
                         }
                         QuickCreateOption.ACTIVITY -> {
-                            coroutineScope.launch {
-                                snackbarHostState.showSnackbar(
-                                    message = "${option.title} will be implemented in a future phase.",
-                                )
-                            }
+                            navController.navigateToTopLevel(TopLevelDestination.ACTIVITY)
                         }
                     }
                 },
@@ -514,7 +528,7 @@ private fun QuickCreateOptionRow(
     option: QuickCreateOption,
     onClick: () -> Unit,
 ) {
-    val isReady = option != QuickCreateOption.ACTIVITY
+    val isReady = true
     val (icon, containerColor, contentColor) = when (option) {
         QuickCreateOption.TASK -> Triple(
             Icons.Rounded.CheckCircleOutline,

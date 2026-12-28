@@ -27,6 +27,9 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import `in`.prashant.paapp.AppThemeUiState
 import `in`.prashant.paapp.MainViewModel
+import `in`.prashant.paapp.core.activity.ActivitySessionTracker
+import `in`.prashant.paapp.core.activity.NoOpStepSensorMonitor
+import `in`.prashant.paapp.core.activity.StepSensorMonitor
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.PAAppDatabase
 import `in`.prashant.paapp.core.data.model.UserProfile
@@ -34,7 +37,9 @@ import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesReposit
 import `in`.prashant.paapp.core.data.preferences.UserPreferencesRepository
 import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
+import `in`.prashant.paapp.core.data.repository.ActivityRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineActivityRepository
 import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
@@ -98,12 +103,26 @@ class PAAppShellNavigationTest {
         val taskRepo = OfflineTaskRepository(database.taskDao(), database.taskOccurrenceDao())
         val reminderRepo = OfflineReminderRepository(database.reminderDao())
         val alarmRepo = OfflineFocusAlarmRepository(database.focusAlarmDao())
+        val activityRepo = OfflineActivityRepository(database.activitySessionDao())
+        val stepMonitor = NoOpStepSensorMonitor()
+        val tracker = ActivitySessionTracker(
+            context = context,
+            activityRepository = activityRepo,
+            userProfileRepository = profileRepo,
+            stepSensorMonitor = stepMonitor,
+            startServiceHandler = { _, _ -> },
+            stopServiceHandler = { _, _ -> },
+            cancelNotificationHandler = {},
+        )
         val shellRepo = FoundationShellRepository()
 
         testContainer = object : AppContainer {
             override val taskRepository: TaskRepository = taskRepo
             override val reminderRepository: ReminderRepository = reminderRepo
             override val focusAlarmRepository: FocusAlarmRepository = alarmRepo
+            override val activityRepository: ActivityRepository = activityRepo
+            override val stepSensorMonitor: StepSensorMonitor = stepMonitor
+            override val activitySessionTracker: ActivitySessionTracker = tracker
             override val reminderAlarmScheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler
             override val userPreferencesRepository: UserPreferencesRepository = prefsRepo
             override val userProfileRepository: UserProfileRepository = profileRepo

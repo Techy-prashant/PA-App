@@ -94,13 +94,21 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
 import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
+import org.maplibre.android.style.layers.PropertyFactory.lineCap
+import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineJoin
+import org.maplibre.android.style.layers.PropertyFactory.lineOpacity
+import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.TransitionOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import kotlin.math.atan2
@@ -154,13 +162,14 @@ fun LocalTravelMapCard(
     val mapFooterColor = if (dark) Color(0xFF17312E) else Color(0xFFEAF3EE)
 
     val badgeInk = if (dark) Color(0xFFF4F1E8) else Color(0xFF1B1C1E)
-    val distanceKm = liveLocationState.distanceFromReferenceKm
+    val routeDistanceKm = snapshot.todayDistanceKm
+    val distanceKm = if (routeDistanceKm > 0.0) routeDistanceKm else liveLocationState.distanceFromReferenceKm
     val isApproximate = liveLocationState.currentLocation?.precision == LocationPrecision.APPROXIMATE ||
         liveLocationState.availabilityState == LocationAvailabilityState.LIVE_APPROXIMATE
-    val kmLabel = if (isApproximate) {
-        "Approx · ${"%.1f".format(distanceKm)} km"
-    } else {
-        "%.1f km".format(distanceKm)
+    val kmLabel = when {
+        routeDistanceKm > 0.0 -> "%.2f km".format(routeDistanceKm)
+        isApproximate -> "Approx · ${"%.1f".format(distanceKm)} km"
+        else -> "%.1f km".format(distanceKm)
     }
     val hasRealFix = liveLocationState.permissionState.isGranted && liveLocationState.currentLocation != null
 
@@ -210,6 +219,8 @@ fun LocalTravelMapCard(
                 if (hasRealFix) {
                     LiveMapLibreSurface(
                         fix = liveLocationState.currentLocation!!,
+                        segments = snapshot.segments,
+                        focusedMode = focusedMode,
                         targetZoom = liveLocationState.targetZoom,
                         isAutoFollowEnabled = liveLocationState.isAutoFollowEnabled,
                         dark = dark,
@@ -470,6 +481,8 @@ fun LocalTravelMapCard(
 @Composable
 private fun LiveMapLibreSurface(
     fix: LocationFix,
+    segments: List<`in`.prashant.paapp.core.data.model.TravelSegment>,
+    focusedMode: TravelActivityMode?,
     targetZoom: Double,
     isAutoFollowEnabled: Boolean,
     dark: Boolean,
@@ -581,6 +594,8 @@ private fun LiveMapLibreSurface(
             ensureUserLocationLayers(
                 style = loadedStyle,
                 fix = fix,
+                segments = segments,
+                focusedMode = focusedMode,
                 zoom = targetZoom,
                 dark = dark,
             )
@@ -589,9 +604,14 @@ private fun LiveMapLibreSurface(
         }
     }
 
-    // Sync GeoJSON user marker + accuracy radius + pulse on fix/theme/pulse changes
-    LaunchedEffect(activeStyle, fix, targetZoom, dark, haloExpanded) {
+    // Sync GeoJSON user marker + accuracy radius + travel route segments on fix/theme/pulse changes
+    LaunchedEffect(activeStyle, fix, segments, focusedMode, targetZoom, dark, haloExpanded) {
         val style = activeStyle ?: return@LaunchedEffect
+        updateTravelRoutesOverlay(
+            style = style,
+            segments = segments,
+            focusedMode = focusedMode,
+        )
         updateUserLocationMarker(
             style = style,
             fix = fix,
@@ -626,9 +646,47 @@ private fun LiveMapLibreSurface(
 private fun ensureUserLocationLayers(
     style: Style,
     fix: LocationFix,
+    segments: List<`in`.prashant.paapp.core.data.model.TravelSegment>,
+    focusedMode: TravelActivityMode?,
     zoom: Double,
     dark: Boolean,
 ) {
+    if (style.getSource(PAAppMapStyle.TRAVEL_ROUTES_SOURCE_ID) == null) {
+        style.addSource(
+            GeoJsonSource(
+                PAAppMapStyle.TRAVEL_ROUTES_SOURCE_ID,
+                travelSegmentsGeoJson(segments, focusedMode),
+            ),
+        )
+    }
+    if (style.getLayer(PAAppMapStyle.TRAVEL_ROUTES_CASING_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(
+                PAAppMapStyle.TRAVEL_ROUTES_CASING_LAYER_ID,
+                PAAppMapStyle.TRAVEL_ROUTES_SOURCE_ID,
+            ).withProperties(
+                lineColor(if (dark) "#122826" else "#F8F5EC"),
+                lineWidth(6.5f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+                lineOpacity(Expression.get("opacity")),
+            ),
+        )
+    }
+    if (style.getLayer(PAAppMapStyle.TRAVEL_ROUTES_LINE_LAYER_ID) == null) {
+        style.addLayer(
+            LineLayer(
+                PAAppMapStyle.TRAVEL_ROUTES_LINE_LAYER_ID,
+                PAAppMapStyle.TRAVEL_ROUTES_SOURCE_ID,
+            ).withProperties(
+                lineColor(Expression.get("color")),
+                lineWidth(4.0f),
+                lineCap(Property.LINE_CAP_ROUND),
+                lineJoin(Property.LINE_JOIN_ROUND),
+                lineOpacity(Expression.get("opacity")),
+            ),
+        )
+    }
     if (style.getSource(PAAppMapStyle.USER_LOCATION_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(PAAppMapStyle.USER_LOCATION_SOURCE_ID, pointGeoJson(fix.point)))
     }
@@ -725,6 +783,34 @@ private fun markerCoreColorHex(precision: LocationPrecision, dark: Boolean): Str
 private fun accuracyRadiusPx(latitude: Double, accuracyMeters: Float, zoom: Double): Float {
     val metersPerDp = (156543.03392 * cos(Math.toRadians(latitude)).coerceAtLeast(0.2)) / 2.0.pow(zoom)
     return (accuracyMeters / metersPerDp).toFloat().coerceIn(14f, 64f)
+}
+
+private fun updateTravelRoutesOverlay(
+    style: Style,
+    segments: List<`in`.prashant.paapp.core.data.model.TravelSegment>,
+    focusedMode: TravelActivityMode?,
+) {
+    style.getSourceAs<GeoJsonSource>(PAAppMapStyle.TRAVEL_ROUTES_SOURCE_ID)
+        ?.setGeoJson(travelSegmentsGeoJson(segments, focusedMode))
+}
+
+private fun travelSegmentsGeoJson(
+    segments: List<`in`.prashant.paapp.core.data.model.TravelSegment>,
+    focusedMode: TravelActivityMode?,
+): String {
+    val features = segments
+        .filter { it.points.size >= 2 }
+        .joinToString(",") { segment ->
+            val colorHex = when (segment.mode) {
+                TravelActivityMode.WALK -> "#247E78"
+                TravelActivityMode.RUN -> "#F16A43"
+                TravelActivityMode.RIDE -> "#777DE8"
+            }
+            val opacity = if (focusedMode == null || focusedMode == segment.mode) 0.95 else 0.25
+            val coords = segment.points.joinToString(",") { "[${it.longitude},${it.latitude}]" }
+            """{"type":"Feature","geometry":{"type":"LineString","coordinates":[$coords]},"properties":{"color":"$colorHex","opacity":$opacity}}"""
+        }
+    return """{"type":"FeatureCollection","features":[$features]}"""
 }
 
 private fun pointGeoJson(point: GeoPoint): String =

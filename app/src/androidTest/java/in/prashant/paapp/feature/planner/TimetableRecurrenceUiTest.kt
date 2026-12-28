@@ -17,13 +17,18 @@ import androidx.compose.ui.test.performTextInput
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import `in`.prashant.paapp.core.activity.ActivitySessionTracker
+import `in`.prashant.paapp.core.activity.NoOpStepSensorMonitor
+import `in`.prashant.paapp.core.activity.StepSensorMonitor
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.PAAppDatabase
 import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesRepository
 import `in`.prashant.paapp.core.data.preferences.UserPreferencesRepository
 import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
+import `in`.prashant.paapp.core.data.repository.ActivityRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineActivityRepository
 import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
@@ -85,15 +90,29 @@ class TimetableRecurrenceUiTest {
             taskDao = database.taskDao(),
             taskOccurrenceDao = database.taskOccurrenceDao(),
         )
+        val profileRepo = DataStoreUserProfileRepository(profileDs)
+        val activityRepo = OfflineActivityRepository(database.activitySessionDao())
+        val stepMonitor = NoOpStepSensorMonitor()
+        val tracker = ActivitySessionTracker(
+            context = context,
+            activityRepository = activityRepo,
+            userProfileRepository = profileRepo,
+            stepSensorMonitor = stepMonitor,
+            startServiceHandler = { _, _ -> },
+            stopServiceHandler = { _, _ -> },
+            cancelNotificationHandler = {},
+        )
         appContainer = object : `in`.prashant.paapp.core.di.AppContainer {
             override val taskRepository: TaskRepository = taskRepo
             override val reminderRepository: ReminderRepository = OfflineReminderRepository(database.reminderDao())
             override val focusAlarmRepository: FocusAlarmRepository = OfflineFocusAlarmRepository(database.focusAlarmDao())
+            override val activityRepository: ActivityRepository = activityRepo
+            override val stepSensorMonitor: StepSensorMonitor = stepMonitor
+            override val activitySessionTracker: ActivitySessionTracker = tracker
             override val reminderAlarmScheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler
             override val userPreferencesRepository: UserPreferencesRepository =
                 DataStoreUserPreferencesRepository(themeDs)
-            override val userProfileRepository: UserProfileRepository =
-                DataStoreUserProfileRepository(profileDs)
+            override val userProfileRepository: UserProfileRepository = profileRepo
             override val foundationShellRepository: FoundationShellRepository =
                 FoundationShellRepository()
             override val liveLocationRepository: LiveLocationRepository =

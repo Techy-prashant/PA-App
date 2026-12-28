@@ -24,6 +24,9 @@ object PAAppMapStyle {
     const val USER_HALO_LAYER_ID = "pa_user_halo_layer"
     const val USER_COLLAR_LAYER_ID = "pa_user_collar_layer"
     const val USER_DOT_LAYER_ID = "pa_user_dot_layer"
+    const val TRAVEL_ROUTES_SOURCE_ID = "pa_travel_routes_source"
+    const val TRAVEL_ROUTES_CASING_LAYER_ID = "pa_travel_routes_casing_layer"
+    const val TRAVEL_ROUTES_LINE_LAYER_ID = "pa_travel_routes_line_layer"
 
     private data class StylePalette(
         val background: String,

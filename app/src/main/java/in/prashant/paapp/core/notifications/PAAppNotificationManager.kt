@@ -12,6 +12,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import `in`.prashant.paapp.MainActivity
 import `in`.prashant.paapp.R
+import `in`.prashant.paapp.core.activity.ActivityTrackingService
+import `in`.prashant.paapp.core.data.model.ActivityMetricsCalculator
+import `in`.prashant.paapp.core.data.model.ActivitySession
+import `in`.prashant.paapp.core.data.model.ActivitySessionStatus
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.PendingIntentIds
@@ -28,11 +32,14 @@ object PAAppNotificationManager {
 
     const val REMINDERS_CHANNEL_ID = "paapp_reminders"
     const val FOCUS_ALARMS_CHANNEL_ID = "paapp_focus_alarms"
+    const val ACTIVITY_CHANNEL_ID = "paapp_activity"
+    const val ACTIVITY_NOTIFICATION_ID = 300_001
 
     const val EXTRA_OPEN_DESTINATION = "paapp_open_destination"
     const val EXTRA_REMINDER_ID = "paapp_reminder_id"
     const val EXTRA_ALARM_ID = "paapp_alarm_id"
     const val DESTINATION_PLANNER = "planner"
+    const val DESTINATION_ACTIVITY = "activity"
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -58,7 +65,17 @@ object PAAppNotificationManager {
             setSound(null, null)
         }
 
-        manager.createNotificationChannels(listOf(remindersChannel, alarmsChannel))
+        val activityChannel = NotificationChannel(
+            ACTIVITY_CHANNEL_ID,
+            "Active Movement Tracking",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "Shown only while a user-initiated walking, running, or travel session is active"
+            setSound(null, null)
+            enableVibration(false)
+        }
+
+        manager.createNotificationChannels(listOf(remindersChannel, alarmsChannel, activityChannel))
     }
 
     @SuppressLint("MissingPermission")
@@ -231,5 +248,84 @@ object PAAppNotificationManager {
 
     fun cancelAlarmNotification(context: Context, alarmId: Long) {
         NotificationManagerCompat.from(context).cancel(PendingIntentIds.alarmNotificationId(alarmId))
+    }
+
+    fun buildActivityTrackingNotification(
+        context: Context,
+        session: ActivitySession,
+    ): android.app.Notification {
+        ensureChannels(context)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_DESTINATION, DESTINATION_ACTIVITY)
+        }
+        val contentPi = PendingIntent.getActivity(
+            context,
+            0x5000_0001,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val isPaused = session.status == ActivitySessionStatus.PAUSED
+        val toggleActionIntent = Intent(context, ActivityTrackingService::class.java).apply {
+            action = if (isPaused) ActivityTrackingService.ACTION_RESUME else ActivityTrackingService.ACTION_PAUSE
+        }
+        val togglePi = PendingIntent.getService(
+            context,
+            0x5000_0002,
+            toggleActionIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val finishIntent = Intent(context, ActivityTrackingService::class.java).apply {
+            action = ActivityTrackingService.ACTION_FINISH
+        }
+        val finishPi = PendingIntent.getService(
+            context,
+            0x5000_0003,
+            finishIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val kmLabel = "%.2f km".format(session.distanceKm)
+        val statusText = if (isPaused) {
+            "Paused · $kmLabel"
+        } else {
+            val dur = ActivityMetricsCalculator.formatDuration(
+                ActivityMetricsCalculator.currentActiveDurationMillis(session, System.currentTimeMillis()),
+            )
+            "$dur · $kmLabel" + if (session.routeTrackingEnabled) " · Route GPS on" else ""
+        }
+
+        return NotificationCompat.Builder(context, ACTIVITY_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("${session.activityType.label} session active")
+            .setContentText(statusText)
+            .setOngoing(!isPaused)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(contentPi)
+            .addAction(0, if (isPaused) "Resume" else "Pause", togglePi)
+            .addAction(0, "Finish", finishPi)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showActivityTrackingNotification(
+        context: Context,
+        session: ActivitySession,
+    ) {
+        if (!PermissionStatusHelper.hasNotificationsPermission(context)) return
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .notify(ACTIVITY_NOTIFICATION_ID, buildActivityTrackingNotification(context, session))
+        }
+    }
+
+    fun cancelActivityNotification(context: Context) {
+        NotificationManagerCompat.from(context).cancel(ACTIVITY_NOTIFICATION_ID)
     }
 }

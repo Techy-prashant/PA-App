@@ -14,8 +14,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TaskOccurrenceEntity::class,
         ReminderEntity::class,
         FocusAlarmEntity::class,
+        ActivitySessionEntity::class,
+        ActivityRoutePointEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(RoomTypeConverters::class)
@@ -25,6 +27,7 @@ abstract class PAAppDatabase : RoomDatabase() {
     abstract fun taskOccurrenceDao(): TaskOccurrenceDao
     abstract fun reminderDao(): ReminderDao
     abstract fun focusAlarmDao(): FocusAlarmDao
+    abstract fun activitySessionDao(): ActivitySessionDao
 
     companion object {
         const val DATABASE_NAME = "pa_app.db"
@@ -117,12 +120,69 @@ abstract class PAAppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS activity_sessions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        activity_type TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        local_date TEXT NOT NULL,
+                        started_at_millis INTEGER NOT NULL,
+                        ended_at_millis INTEGER,
+                        active_duration_millis INTEGER NOT NULL DEFAULT 0,
+                        last_resumed_at_millis INTEGER,
+                        distance_km REAL NOT NULL DEFAULT 0.0,
+                        steps_count INTEGER,
+                        steps_available INTEGER NOT NULL DEFAULT 0,
+                        estimated_calories_kcal INTEGER,
+                        route_tracking_enabled INTEGER NOT NULL DEFAULT 0,
+                        average_accuracy_meters REAL,
+                        accuracy_note TEXT NOT NULL DEFAULT '',
+                        notes TEXT,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_activity_sessions_local_date ON activity_sessions(local_date)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_activity_sessions_status ON activity_sessions(status)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_activity_sessions_started_at_millis ON activity_sessions(started_at_millis)",
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS activity_route_points (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        session_id INTEGER NOT NULL,
+                        latitude REAL NOT NULL,
+                        longitude REAL NOT NULL,
+                        accuracy_meters REAL NOT NULL,
+                        timestamp_millis INTEGER NOT NULL,
+                        precision TEXT NOT NULL,
+                        speed_mps REAL,
+                        sequence_index INTEGER NOT NULL,
+                        FOREIGN KEY(session_id) REFERENCES activity_sessions(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_activity_route_points_session_id_sequence_index ON activity_route_points(session_id, sequence_index)",
+                )
+            }
+        }
+
         fun create(context: Context): PAAppDatabase = Room.databaseBuilder(
             context.applicationContext,
             PAAppDatabase::class.java,
             DATABASE_NAME,
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 }

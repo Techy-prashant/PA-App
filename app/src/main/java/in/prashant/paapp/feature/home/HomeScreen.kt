@@ -41,16 +41,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import `in`.prashant.paapp.core.data.model.ActivitySession
+import `in`.prashant.paapp.core.data.model.ActivitySessionStatus
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.ProfileAvatar
 import `in`.prashant.paapp.core.data.model.Reminder
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.data.model.UserProfile
+import `in`.prashant.paapp.core.design.PAAppBadgePill
 import `in`.prashant.paapp.core.design.PAAppTheme
 import `in`.prashant.paapp.core.design.ThemeMode
 import `in`.prashant.paapp.core.design.UserAvatarView
 import `in`.prashant.paapp.core.design.WarmEditorialBackdrop
 import `in`.prashant.paapp.core.design.editorialEyebrow
+import `in`.prashant.paapp.core.design.tabularNumbers
 import `in`.prashant.paapp.feature.profile.ProfileSettingsSheet
 
 @Composable
@@ -183,6 +187,15 @@ fun HomeScreen(
                 }
             }
 
+            uiState.activeActivitySession?.let { activeSession ->
+                item(key = "home_active_activity_pill") {
+                    ActiveActivityHomeStrip(
+                        session = activeSession,
+                        onOpenActivity = onNavigateToActivity,
+                    )
+                }
+            }
+
             item(key = "home_next_upcoming") {
                 NextUpcomingTaskSection(
                     nextTask = uiState.nextUpcomingTask,
@@ -275,6 +288,53 @@ private fun HomeCompactMasthead(
                     size = 44.dp,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ActiveActivityHomeStrip(
+    session: ActivitySession,
+    onOpenActivity: () -> Unit,
+) {
+    val label = if (session.status == ActivitySessionStatus.PAUSED) {
+        "${session.activityType.label} paused"
+    } else {
+        "${session.activityType.label} recording"
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onOpenActivity),
+        shape = MaterialTheme.shapes.large,
+        color = PAAppTheme.colors.activityContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAAppTheme.spacing.md, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = PAAppTheme.colors.onActivityContainer,
+                )
+                Text(
+                    text = "%.2f km · Tap to manage session".format(session.distanceKm),
+                    style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                    color = PAAppTheme.colors.onActivityContainer.copy(alpha = 0.8f),
+                )
+            }
+            PAAppBadgePill(
+                text = if (session.status == ActivitySessionStatus.PAUSED) "Paused" else "Live",
+                containerColor = PAAppTheme.colors.highlight,
+                contentColor = PAAppTheme.colors.onHighlight,
+            )
         }
     }
 }

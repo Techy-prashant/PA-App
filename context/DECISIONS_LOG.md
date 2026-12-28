@@ -127,6 +127,18 @@
   - Close out Home map issues: remove optional `"OpenFreeMap"` text (permitted per `openfreemap.org` notice while preserving required OpenMapTiles/OpenStreetMap attribution) with clickable `© OpenMapTiles · © OpenStreetMap contributors` linked to `https://www.openstreetmap.org/copyright`; fix `MapView.onCreate(null)` post-resume lifecycle attachment and add balanced-power/`LocationManagerCompat` fallbacks + `elapsedRealtimeNanos()` fix-age handling.
 - **Rationale:** Guarantees reliable offline reminders and focus alarms across Android 12–16+ permission models while preserving frozen Phase 04 visual design, legal open-map attribution, and truthful GPS status reporting.
 
+---
+
+### DEC-014 — User-Initiated Activity Tracking, Foreground Service & Route History (Phase 06)
+- **Date:** 2026-12-28
+- **Status:** Approved / Implemented
+- **Decision:**
+  - Upgrade Room to `PAAppDatabase` `version = 4` (`MIGRATION_3_4`, exported `4.json`), adding `activity_sessions` and `activity_route_points` (`ON DELETE CASCADE`) without affecting tasks, occurrences, reminders, or focus alarms.
+  - Use a foreground `ActivityTrackingService` (`location|health` masked strictly at runtime by permitted/available hardware signals) paired with `paapp_activity` ongoing notification controls (**Pause/Resume**, **Finish**) rather than requesting `ACCESS_BACKGROUND_LOCATION`. Timer-only mode runs locally via persisted Room timestamps if location and step sensors are unavailable.
+  - Filter route candidates through `LocationFixFilter` + minimum `3.0 m` displacement in `ActivityMetricsCalculator`, keep step counts `null` (`"Unavailable"`) when hardware sensors or permission are absent, and compute MET calorie estimates only when duration `>= 10 s` and Profile weight is set.
+  - Render today's recorded session routes directly onto Home's MapLibre vector map (`pa_travel_routes_line_layer`) and expose `Day` / `Week` / `Month` summaries, streaks, session detail route previews, and confirmed deletion inside **Activity** without modifying bottom navigation.
+- **Rationale:** Satisfies full workout/movement tracking reliability while maintaining least-privilege permissions, honest hardware/estimation reporting, and the approved Phase 04 visual freeze.
+
 ## Remaining Open Decisions (Deferred to Future Phases)
 
 | ID | Category | Question | Notes |

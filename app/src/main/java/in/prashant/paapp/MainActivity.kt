@@ -127,11 +127,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun extractDestination(intent: Intent?): TopLevelDestination? {
-        val raw = intent?.getStringExtra(PAAppNotificationManager.EXTRA_OPEN_DESTINATION)
-        return if (raw == PAAppNotificationManager.DESTINATION_PLANNER) {
-            TopLevelDestination.PLANNER
-        } else {
-            null
+        return when (intent?.getStringExtra(PAAppNotificationManager.EXTRA_OPEN_DESTINATION)) {
+            PAAppNotificationManager.DESTINATION_PLANNER -> TopLevelDestination.PLANNER
+            PAAppNotificationManager.DESTINATION_ACTIVITY -> TopLevelDestination.ACTIVITY
+            else -> null
         }
     }
 }

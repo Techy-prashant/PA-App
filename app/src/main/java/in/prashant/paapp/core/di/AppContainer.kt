@@ -1,6 +1,10 @@
 package `in`.prashant.paapp.core.di
 
 import android.content.Context
+import `in`.prashant.paapp.core.activity.ActivitySessionController
+import `in`.prashant.paapp.core.activity.ActivitySessionTracker
+import `in`.prashant.paapp.core.activity.AndroidStepSensorMonitor
+import `in`.prashant.paapp.core.activity.StepSensorMonitor
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.PAAppDatabase
 import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesRepository
@@ -9,7 +13,9 @@ import `in`.prashant.paapp.core.data.preferences.userPreferencesDataStore
 import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.profile.userProfileDataStore
+import `in`.prashant.paapp.core.data.repository.ActivityRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineActivityRepository
 import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
@@ -24,6 +30,9 @@ interface AppContainer {
     val taskRepository: TaskRepository
     val reminderRepository: ReminderRepository
     val focusAlarmRepository: FocusAlarmRepository
+    val activityRepository: ActivityRepository
+    val stepSensorMonitor: StepSensorMonitor
+    val activitySessionTracker: ActivitySessionTracker
     val reminderAlarmScheduler: ReminderAlarmScheduler
     val userPreferencesRepository: UserPreferencesRepository
     val userProfileRepository: UserProfileRepository
@@ -85,6 +94,25 @@ class DefaultAppContainer(
         FusedLiveLocationRepository(
             context = appContext,
             userPreferencesRepository = userPreferencesRepository,
+        )
+    }
+
+    override val activityRepository: ActivityRepository by lazy {
+        OfflineActivityRepository(
+            dao = database.activitySessionDao(),
+        )
+    }
+
+    override val stepSensorMonitor: StepSensorMonitor by lazy {
+        AndroidStepSensorMonitor(appContext)
+    }
+
+    override val activitySessionTracker: ActivitySessionTracker by lazy {
+        ActivitySessionTracker(
+            context = appContext,
+            activityRepository = activityRepository,
+            userProfileRepository = userProfileRepository,
+            stepSensorMonitor = stepSensorMonitor,
         )
     }
 }

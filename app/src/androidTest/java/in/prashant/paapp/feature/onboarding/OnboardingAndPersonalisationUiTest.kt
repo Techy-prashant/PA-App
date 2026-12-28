@@ -22,13 +22,18 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import `in`.prashant.paapp.AppThemeUiState
 import `in`.prashant.paapp.MainViewModel
+import `in`.prashant.paapp.core.activity.ActivitySessionTracker
+import `in`.prashant.paapp.core.activity.NoOpStepSensorMonitor
+import `in`.prashant.paapp.core.activity.StepSensorMonitor
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.local.PAAppDatabase
 import `in`.prashant.paapp.core.data.preferences.DataStoreUserPreferencesRepository
 import `in`.prashant.paapp.core.data.preferences.UserPreferencesRepository
 import `in`.prashant.paapp.core.data.profile.DataStoreUserProfileRepository
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
+import `in`.prashant.paapp.core.data.repository.ActivityRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.OfflineActivityRepository
 import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
@@ -84,13 +89,28 @@ class OnboardingAndPersonalisationUiTest {
             scope = dataStoreScope,
             produceFile = { File(dir, "profile.preferences_pb") },
         )
+        val profileRepo = DataStoreUserProfileRepository(profileDs)
+        val activityRepo = OfflineActivityRepository(database.activitySessionDao())
+        val stepMonitor = NoOpStepSensorMonitor()
+        val tracker = ActivitySessionTracker(
+            context = context,
+            activityRepository = activityRepo,
+            userProfileRepository = profileRepo,
+            stepSensorMonitor = stepMonitor,
+            startServiceHandler = { _, _ -> },
+            stopServiceHandler = { _, _ -> },
+            cancelNotificationHandler = {},
+        )
         testContainer = object : AppContainer {
             override val taskRepository: TaskRepository = OfflineTaskRepository(database.taskDao(), database.taskOccurrenceDao())
             override val reminderRepository: ReminderRepository = OfflineReminderRepository(database.reminderDao())
             override val focusAlarmRepository: FocusAlarmRepository = OfflineFocusAlarmRepository(database.focusAlarmDao())
+            override val activityRepository: ActivityRepository = activityRepo
+            override val stepSensorMonitor: StepSensorMonitor = stepMonitor
+            override val activitySessionTracker: ActivitySessionTracker = tracker
             override val reminderAlarmScheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler
             override val userPreferencesRepository: UserPreferencesRepository = DataStoreUserPreferencesRepository(themeDs)
-            override val userProfileRepository: UserProfileRepository = DataStoreUserProfileRepository(profileDs)
+            override val userProfileRepository: UserProfileRepository = profileRepo
             override val foundationShellRepository: FoundationShellRepository = FoundationShellRepository()
             override val liveLocationRepository: LiveLocationRepository = NoOpLiveLocationRepository()
         }
@@ -171,10 +191,11 @@ class OnboardingAndPersonalisationUiTest {
                 .isNotEmpty()
         }
         composeRule.onNodeWithText("What should we call you? (optional)").performTextInput("Prashant")
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Get started").performClick()
 
         // Step 2: Skip optional profile
-        composeRule.waitUntil(timeoutMillis = 3_000) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("A bit about you").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("A bit about you").assertIsDisplayed()

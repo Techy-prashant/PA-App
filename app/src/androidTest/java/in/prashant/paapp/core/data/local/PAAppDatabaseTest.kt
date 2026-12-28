@@ -6,9 +6,13 @@ import android.database.sqlite.SQLiteOpenHelper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import `in`.prashant.paapp.core.data.model.ActivityRoutePoint
+import `in`.prashant.paapp.core.data.model.ActivityType
+import `in`.prashant.paapp.core.data.model.LocationPrecision
 import `in`.prashant.paapp.core.data.model.OccurrenceStatus
 import `in`.prashant.paapp.core.data.model.ReminderSchedulingMode
 import `in`.prashant.paapp.core.data.model.RepeatType
+import `in`.prashant.paapp.core.data.repository.OfflineActivityRepository
 import `in`.prashant.paapp.core.data.repository.OfflineFocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.OfflineReminderRepository
 import `in`.prashant.paapp.core.data.repository.OfflineTaskRepository
@@ -102,9 +106,13 @@ class PAAppDatabaseTest {
         }
         v1Helper.writableDatabase.close()
 
-        // Opening with Room executes MIGRATION_1_2 + MIGRATION_2_3 and Room's generated v3 schema validator
+        // Opening with Room executes MIGRATION_1_2 + MIGRATION_2_3 + MIGRATION_3_4 and validates v4 schema
         val migratedDb = Room.databaseBuilder(context, PAAppDatabase::class.java, dbName)
-            .addMigrations(PAAppDatabase.MIGRATION_1_2, PAAppDatabase.MIGRATION_2_3)
+            .addMigrations(
+                PAAppDatabase.MIGRATION_1_2,
+                PAAppDatabase.MIGRATION_2_3,
+                PAAppDatabase.MIGRATION_3_4,
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -223,7 +231,7 @@ class PAAppDatabaseTest {
         v2Helper.writableDatabase.close()
 
         val migratedDb = Room.databaseBuilder(context, PAAppDatabase::class.java, dbName)
-            .addMigrations(PAAppDatabase.MIGRATION_2_3)
+            .addMigrations(PAAppDatabase.MIGRATION_2_3, PAAppDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
@@ -252,6 +260,70 @@ class PAAppDatabaseTest {
         assertNotNull(remRepo.getReminder(remId))
         repository.deleteTask(taskId)
         assertNull(remRepo.getReminder(remId))
+    }
+
+    @Test
+    fun migration3To4_preservesV3DataAndSupportsActivityRoutesWithCascadeDelete() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "migration_test_v3_v4.db"
+        context.deleteDatabase(dbName)
+
+        val v3Helper = object : SQLiteOpenHelper(context, dbName, null, 3) {
+            override fun onCreate(db: SQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, description TEXT, scheduled_date TEXT NOT NULL, scheduled_time INTEGER, is_completed INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, repeat_type TEXT NOT NULL DEFAULT 'NONE', recurrence_weekdays INTEGER NOT NULL DEFAULT 0, recurrence_start_date TEXT, recurrence_end_date TEXT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tasks_scheduled_date_scheduled_time ON tasks(scheduled_date, scheduled_time)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tasks_is_completed ON tasks(is_completed)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS task_occurrences (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, task_id INTEGER NOT NULL, original_date TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PENDING', rescheduled_date TEXT, rescheduled_time INTEGER, updated_at INTEGER NOT NULL, FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_task_occurrences_task_id_original_date ON task_occurrences(task_id, original_date)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_task_occurrences_rescheduled_date ON task_occurrences(rescheduled_date)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, description TEXT, scheduled_date TEXT NOT NULL, scheduled_time INTEGER NOT NULL, linked_task_id INTEGER, is_completed INTEGER NOT NULL DEFAULT 0, scheduling_mode TEXT NOT NULL DEFAULT 'FLEXIBLE_WORKMANAGER', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, FOREIGN KEY(linked_task_id) REFERENCES tasks(id) ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_reminders_scheduled_date_scheduled_time ON reminders(scheduled_date, scheduled_time)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_reminders_linked_task_id ON reminders(linked_task_id)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_reminders_is_completed ON reminders(is_completed)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS focus_alarms (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, label TEXT NOT NULL, hour INTEGER NOT NULL, minute INTEGER NOT NULL, repeat_weekdays INTEGER NOT NULL DEFAULT 0, is_enabled INTEGER NOT NULL DEFAULT 1, snooze_duration_minutes INTEGER NOT NULL DEFAULT 10, snoozed_until_epoch_millis INTEGER, ringing_started_at_millis INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_focus_alarms_is_enabled_hour_minute ON focus_alarms(is_enabled, hour, minute)")
+                db.execSQL("INSERT INTO focus_alarms (id, label, hour, minute, repeat_weekdays, is_enabled, snooze_duration_minutes, snoozed_until_epoch_millis, ringing_started_at_millis, created_at, updated_at) VALUES (3, 'Morning study', 6, 45, 0, 1, 10, NULL, NULL, 1000, 1000)")
+            }
+
+            override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        }
+        v3Helper.writableDatabase.close()
+
+        val migratedDb = Room.databaseBuilder(context, PAAppDatabase::class.java, dbName)
+            .addMigrations(PAAppDatabase.MIGRATION_3_4)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertEquals("Morning study", migratedDb.focusAlarmDao().getAlarmById(3L)?.label)
+            val actRepo = OfflineActivityRepository(migratedDb.activitySessionDao(), clock = mutableClock)
+            val sid = actRepo.startSession(
+                activityType = ActivityType.WALKING,
+                routeTrackingEnabled = true,
+                stepsAvailable = false,
+                accuracyNote = "GPS route",
+            )
+            actRepo.appendRoutePoint(
+                sessionId = sid,
+                point = ActivityRoutePoint(
+                    sessionId = sid,
+                    latitude = 28.6315,
+                    longitude = 77.2167,
+                    accuracyMeters = 10f,
+                    timestampMillis = currentMillis,
+                    precision = LocationPrecision.PRECISE,
+                    sequenceIndex = 0,
+                ),
+                newDistanceKm = 0.0,
+                newAverageAccuracyMeters = 10f,
+            )
+            assertEquals(1, actRepo.getRoutePoints(sid).size)
+            actRepo.deleteSession(sid)
+            assertNull(actRepo.getSession(sid))
+            assertTrue(actRepo.getRoutePoints(sid).isEmpty())
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
     }
 
     @Test

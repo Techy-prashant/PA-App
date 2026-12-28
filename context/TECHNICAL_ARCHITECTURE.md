@@ -78,22 +78,20 @@ The approved visual direction is warm, playful and minimal, with Warm Cream (`#F
 
 ## 5. Persistence and offline-first behaviour
 
-Current local-first persistence baseline (Phase 05):
+Current local-first persistence baseline (Phase 06):
 
-- **Room (`2.8.5` via KSP `2.3.16`):** `PAAppDatabase` (`version = 3`, `exportSchema = true` in `app/schemas/`, explicit `MIGRATION_1_2` and `MIGRATION_2_3`, zero destructive fallback).
+- **Room (`2.8.5` via KSP `2.3.16`):** `PAAppDatabase` (`version = 4`, `exportSchema = true` in `app/schemas/`, explicit `MIGRATION_1_2`, `MIGRATION_2_3`, and `MIGRATION_3_4`, zero destructive fallback).
   - `TaskEntity` (`tasks`): one-time tasks and `WEEKLY` recurring series definitions (`repeat_type`, `recurrence_weekdays` bitmask, `recurrence_start_date`, `recurrence_end_date`).
   - `TaskOccurrenceEntity` (`task_occurrences`, FK `ON DELETE CASCADE`, `UNIQUE(task_id, original_date)`): stores only per-occurrence state overrides (`PENDING`, `COMPLETED`, `SKIPPED`), `rescheduled_date`, and `rescheduled_time`.
   - `RecurrenceEngine` expands series rules dynamically across date ranges in chronological order (timed tasks ascending first, then untimed).
-  - `ReminderEntity` (`reminders`, optional FK to `tasks` with `ON DELETE SET NULL`): standalone or task-linked scheduled reminders with status (`SCHEDULED`, `COMPLETED`, `DISMISSED`), exactness flag (`is_exact_preferred`), and updated timestamp.
-  - `FocusAlarmEntity` (`focus_alarms`): dedicated alarms (`hour`, `minute`, `repeat_weekdays_mask`, `is_enabled`, `snooze_minutes`, `snoozed_until_epoch_millis`, `sound_enabled`, `vibration_enabled`).
+  - `ReminderEntity` (`reminders`, optional FK to `tasks` with `ON DELETE CASCADE`): standalone or task-linked scheduled reminders (`FLEXIBLE_WORKMANAGER` / `EXACT_PREFERRED`), completion status, and timestamps.
+  - `FocusAlarmEntity` (`focus_alarms`): dedicated alarms (`hour`, `minute`, `repeat_weekdays`, `is_enabled`, `snooze_duration_minutes`, `snoozed_until_epoch_millis`, `ringing_started_at_millis`).
+  - `ActivitySessionEntity` (`activity_sessions`) and `ActivityRoutePointEntity` (`activity_route_points`, FK `ON DELETE CASCADE`): user-initiated Walk, Run, and Travel/Movement sessions with pause/resume durations, distance, optional step counts, optional calorie estimates, and filtered route coordinates.
 - **DataStore Preferences (`1.3.0`):** `DataStoreUserPreferencesRepository` (`pa_app_preferences` — theme, notification/alarm settings, `notification_rationale_dismissed`, saved Home reference coordinates) and `DataStoreUserProfileRepository` (`pa_app_profile`) persisting theme and local personalisation profile.
 - No account or cloud backend required.
 
-Future entities (only added in their respective scoped phases):
+Future entities (only added if separately approved):
 
-- `ActivitySession`
-- `RoutePoint`
-- `DailyActivitySummary`
 - `Folder` only if user-defined folders are approved
 
 Do not store every sensor reading indefinitely. Store aggregates and only the route points required for user-recorded sessions.
@@ -124,32 +122,14 @@ Use database migrations for schema changes. Never destroy user data to simplify 
 
 Do not rely on background camera activation. Android privacy indicators and background restrictions must be respected.
 
-## 8. Steps, activity recognition and location
+## 8. Steps, activity recognition and location (Phase 06)
 
-Potential Android APIs, subject to current platform documentation and target SDK:
-
-- `SensorManager` step counter/detector sensors where hardware supports them.
-- Health Connect for supported health/fitness data access if appropriate and user-approved.
-- Location APIs for user-started GPS sessions.
-- Activity Recognition APIs for movement signals where appropriate and permission is granted.
-- Foreground service with the correct declared service type and notification for an active location session, where required.
-
-Design requirements:
-- Explain each permission in context.
-- Request only the minimum scope needed.
-- Do not request background location by default.
-- Make GPS recording visibly active and easy to stop.
-- Handle approximate location, denied permission, provider disabled and poor GPS.
-- Do not assume speed alone reliably identifies a motorcycle or other vehicle.
-- Use a classification model/rules that can return unknown.
-- Filter implausible GPS jumps and report uncertainty.
-- Separate step-derived distance from GPS session distance to avoid double counting.
-
-Calories:
-- Treat as an estimate.
-- Do not show a false precision.
-- Only calculate when required inputs and a defensible method are available.
-- Make optional rather than blocking activity tracking.
+- **Step sensing (`AndroidStepSensorMonitor`):** Reads `Sensor.TYPE_STEP_COUNTER` (cumulative delta) with `Sensor.TYPE_STEP_DETECTOR` fallback strictly when hardware sensors exist and `ACTIVITY_RECOGNITION` is granted. Reports `HARDWARE_UNAVAILABLE` or `PERMISSION_REQUIRED` honestly without fabricating step counts.
+- **Session lifecycle (`ActivitySessionTracker`, `ActivityTrackingService`):** Active sessions start only on explicit user action, persisting start/pause/resume timestamps in Room (`activity_sessions`) and filtered fixes in `activity_route_points`.
+- **Foreground service types:** Declares `foregroundServiceType="location|health"` on `ActivityTrackingService` (`paapp_activity` low-importance notification channel), calling `ServiceCompat.startForeground(...)` with strictly the runtime-granted type mask (`LOCATION` only when location permitted & route enabled; `HEALTH` only when `ACTIVITY_RECOGNITION` & step sensor are available). Falls back to timer-only Room persistence when neither hardware/permission signal is enabled.
+- **Route quality & privacy:** `ActivityMetricsCalculator.evaluateRoutePoint` enforces `LocationFixFilter` rules + minimum `3.0 m` displacement before adding Haversine distance or persisting points. Pause and Finish immediately stop location listeners and step collectors. No background location (`ACCESS_BACKGROUND_LOCATION`) is requested.
+- **Calories & pace:** MET-based calorie estimates require duration `>= 10 s` and user-configured Profile weight (returning `null` / `"Not estimated"` otherwise). Pace returns `null` below `0.05 km`.
+- **Home integration:** Today's recorded routes overlay directly onto MapLibre (`pa_travel_routes_source` / `pa_travel_routes_line_layer`) and the fallback canvas in Walk Teal (`#247E78`), Run Tangerine (`#F16A43`), and Ride Periwinkle (`#777DE8`), alongside real daily step and distance totals.
 
 ## 9. Maps & Live Location-Centred Home Map (Phase 04–05)
 

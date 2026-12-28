@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.data.FoundationShellRepository
+import `in`.prashant.paapp.core.data.model.ActivitySession
+import `in`.prashant.paapp.core.data.model.ActivitySessionStatus
 import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
@@ -18,10 +20,12 @@ import `in`.prashant.paapp.core.data.model.Reminder
 import `in`.prashant.paapp.core.data.model.ReminderScheduleCalculator
 import `in`.prashant.paapp.core.data.model.ScheduledTaskItem
 import `in`.prashant.paapp.core.data.model.TodayTravelSnapshot
+import `in`.prashant.paapp.core.data.model.TravelSegment
 import `in`.prashant.paapp.core.data.model.UserProfile
 import `in`.prashant.paapp.core.data.profile.PersonalisationDefaults
 import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
+import `in`.prashant.paapp.core.data.repository.ActivityRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
@@ -74,6 +78,7 @@ data class HomeUiState(
     val nextUpcomingReminder: ReminderUiItem? = null,
     val nextUpcomingAlarm: FocusAlarmUiItem? = null,
     val ringingAlarm: FocusAlarm? = null,
+    val activeActivitySession: ActivitySession? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
 ) {
@@ -90,6 +95,7 @@ class HomeViewModel(
     private val reminderRepository: ReminderRepository? = null,
     private val focusAlarmRepository: FocusAlarmRepository? = null,
     private val scheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler,
+    private val activityRepository: ActivityRepository? = null,
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
@@ -98,13 +104,26 @@ class HomeViewModel(
 
     private val activityPermissionState = MutableStateFlow(false)
 
+    private val activityDataFlow = combine(
+        activityRepository?.observeAllSessions() ?: flowOf(emptyList()),
+        activityRepository?.observeAllRoutePoints() ?: flowOf(emptyList()),
+    ) { sessions, points -> sessions to points }
+
     private val coreDataFlow = combine(
         taskRepository.observeAllTasks(),
         taskRepository.observeAllOccurrences(),
         reminderRepository?.observeAllReminders() ?: flowOf(emptyList()),
         focusAlarmRepository?.observeAllAlarms() ?: flowOf(emptyList()),
-    ) { allTasks, allOccurrences, allReminders, allAlarms ->
-        HomeScheduleData(allTasks, allOccurrences, allReminders, allAlarms)
+        activityDataFlow,
+    ) { allTasks, allOccurrences, allReminders, allAlarms, activityPair ->
+        HomeScheduleData(
+            tasks = allTasks,
+            occurrences = allOccurrences,
+            reminders = allReminders,
+            alarms = allAlarms,
+            activitySessions = activityPair.first,
+            activityRoutePoints = activityPair.second,
+        )
     }
 
     val uiState: StateFlow<HomeUiState> = combine(
@@ -184,14 +203,36 @@ class HomeViewModel(
                 )
             }
 
+        val todaySessions = scheduleData.activitySessions.filter { it.localDate == currentDate }
+        val activeActivity = scheduleData.activitySessions.firstOrNull {
+            it.status == ActivitySessionStatus.ACTIVE || it.status == ActivitySessionStatus.PAUSED
+        }
+        val pointsBySession = scheduleData.activityRoutePoints.groupBy { it.sessionId }
+        val todaySegments = todaySessions.mapNotNull { session ->
+            val pts = pointsBySession[session.id].orEmpty()
+            if (pts.size >= 2) {
+                TravelSegment(
+                    id = "session_${session.id}",
+                    mode = session.activityType.travelMode,
+                    points = pts.map { it.toGeoPoint() },
+                    distanceKm = session.distanceKm,
+                )
+            } else {
+                null
+            }
+        }
+        val recordedSteps = todaySessions.mapNotNull { it.stepsCount }
+        val todayStepsTotal = if (recordedSteps.isEmpty()) null else recordedSteps.sum()
+        val todayDistanceTotalKm = todaySessions.sumOf { it.distanceKm }
+
         val travelSnapshot = TodayTravelSnapshot(
             localAnchor = liveLocation.currentLocation?.point,
             localAreaName = null,
             hasLocationPermission = liveLocation.permissionState.isGranted,
             hasActivityPermission = hasActivityPerm,
-            segments = emptyList(),
-            todaySteps = null,
-            todayDistanceKm = 0.0,
+            segments = todaySegments,
+            todaySteps = todayStepsTotal,
+            todayDistanceKm = todayDistanceTotalKm,
         )
 
         HomeUiState(
@@ -225,6 +266,7 @@ class HomeViewModel(
             nextUpcomingReminder = nextReminder,
             nextUpcomingAlarm = nextAlarm,
             ringingAlarm = ringingAlarm,
+            activeActivitySession = activeActivity,
             isLoading = false,
             errorMessage = null,
         )
@@ -339,6 +381,8 @@ class HomeViewModel(
         val occurrences: List<`in`.prashant.paapp.core.data.model.TaskOccurrence>,
         val reminders: List<Reminder>,
         val alarms: List<FocusAlarm>,
+        val activitySessions: List<ActivitySession> = emptyList(),
+        val activityRoutePoints: List<`in`.prashant.paapp.core.data.model.ActivityRoutePoint> = emptyList(),
     )
 
     companion object {
@@ -350,6 +394,7 @@ class HomeViewModel(
             reminderRepository: ReminderRepository,
             focusAlarmRepository: FocusAlarmRepository,
             scheduler: ReminderAlarmScheduler,
+            activityRepository: ActivityRepository? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -361,6 +406,7 @@ class HomeViewModel(
                     reminderRepository = reminderRepository,
                     focusAlarmRepository = focusAlarmRepository,
                     scheduler = scheduler,
+                    activityRepository = activityRepository,
                 ) as T
             }
         }

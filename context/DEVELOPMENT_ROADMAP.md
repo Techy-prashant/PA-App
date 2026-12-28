@@ -66,12 +66,16 @@
 
 ---
 
-## Phase 06: Activity Tracking, Steps & Date-Organised History
-**Objective:** Implement step/activity summaries, user-started GPS route sessions, and date-organised daily history inside **Activity**.
-- Distinguish step-derived distance from GPS session distance honestly.
-- Organise historical task/alarm/activity records by date inside Activity, including streaks and monthly/yearly summaries.
+## Phase 06: Activity Tracking, Steps & Date-Organised History *(Completed)*
+**Objective:** Implement user-initiated activity tracking, foreground GPS/step tracking service, persistent session & route history, summaries, and Home integration.
+- Upgraded Room to `PAAppDatabase` `version = 4` (`MIGRATION_3_4`, schema `4.json`) adding `activity_sessions` and `activity_route_points` (`ON DELETE CASCADE`, indexed by `local_date`, `status`, `(session_id, sequence_index)`).
+- Implemented pure `ActivityMetricsCalculator` (active duration across pause/resume, jitter/outlier/inaccuracy route filtering, honest pace & MET calorie estimates requiring duration `>= 10 s` + body weight, and daily/weekly/monthly/streak aggregations).
+- Implemented `AndroidStepSensorMonitor` (`Sensor.TYPE_STEP_COUNTER` / `TYPE_STEP_DETECTOR`, honest `HARDWARE_UNAVAILABLE` / `PERMISSION_REQUIRED` states), `ActivitySessionTracker`, and foreground `ActivityTrackingService` (`FOREGROUND_SERVICE_TYPE_LOCATION` / `FOREGROUND_SERVICE_TYPE_HEALTH` masked strictly by granted runtime permissions, `paapp_activity` channel with Pause/Resume & Finish actions, zero background tracking outside active sessions).
+- Transformed `ActivityScreen` / `ActivityViewModel` with live session controls, `Day` / `Week` / `Month` summaries, week navigation, `ActivitySessionDetailSheet` (route preview + deletion confirmation), Quick Create `+ -> Activity Session`, and live Walk/Run/Ride route overlays + distance/step metrics on Home (`LocalTravelMapCard`, `HomeViewModel`).
+
+**Acceptance Criteria:** Room `3 -> 4` migration & route cascade tests, duration/GPS filter/calories/streak unit tests, Compose session lifecycle/restart/detail/delete UI tests, lint, debug build, and emulator FGS + live route walkthrough pass.
 
 ---
 
-## Phase 07: Illustrations, Onboarding Refinement & Release Hardening
-**Objective:** Integrate remaining custom vector illustrations (per `ILLUSTRATION_GUIDELINES.md`), accessibility refinements, physical-device verification, and release hardening.
+## Phase 07: Complete Privacy, Security, Adaptive Design & Personal Readiness
+**Objective:** Audit the entire application, document authentic privacy policy and Play Data Safety worksheet, implement least-privilege permissions, Privacy & Data Centre (export, validated import, selective & full wipe), backup hardening, adaptive responsive layouts (`WindowSizeClass`), accessibility verification, and release-readiness checks.
