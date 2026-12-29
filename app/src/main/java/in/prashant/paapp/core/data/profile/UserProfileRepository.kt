@@ -150,6 +150,10 @@ class DataStoreUserProfileRepository(
             alarmVibrationEnabled = prefs[KEY_ALARM_VIBRATION_ENABLED] ?: true,
             timeFormatPreference = timeFormat,
             localDataRetention = retention,
+            strideLengthMeters = prefs[KEY_STRIDE_LENGTH_METERS],
+            allDayStepTrackingEnabled = prefs[KEY_ALL_DAY_STEP_TRACKING] ?: true,
+            voiceQuickSaveEnabled = prefs[KEY_VOICE_QUICK_SAVE] ?: false,
+            focusDndConsentEnabled = prefs[KEY_FOCUS_DND_CONSENT] ?: false,
             onboardingCompleted = prefs[KEY_ONBOARDING_COMPLETED] ?: false,
         )
     }
@@ -217,6 +221,14 @@ class DataStoreUserProfileRepository(
         prefs[KEY_ALARM_VIBRATION_ENABLED] = profile.alarmVibrationEnabled
         prefs[KEY_TIME_FORMAT] = profile.timeFormatPreference.name
         prefs[KEY_DATA_RETENTION] = profile.localDataRetention.name
+        if (profile.strideLengthMeters == null) {
+            prefs.remove(KEY_STRIDE_LENGTH_METERS)
+        } else {
+            prefs[KEY_STRIDE_LENGTH_METERS] = profile.strideLengthMeters
+        }
+        prefs[KEY_ALL_DAY_STEP_TRACKING] = profile.allDayStepTrackingEnabled
+        prefs[KEY_VOICE_QUICK_SAVE] = profile.voiceQuickSaveEnabled
+        prefs[KEY_FOCUS_DND_CONSENT] = profile.focusDndConsentEnabled
         prefs[KEY_ONBOARDING_COMPLETED] = profile.onboardingCompleted
     }
 
@@ -254,6 +266,10 @@ class DataStoreUserProfileRepository(
         val KEY_ALARM_VIBRATION_ENABLED = booleanPreferencesKey("alarm_vibration_enabled")
         val KEY_TIME_FORMAT = stringPreferencesKey("time_format_preference")
         val KEY_DATA_RETENTION = stringPreferencesKey("local_data_retention")
+        val KEY_STRIDE_LENGTH_METERS = floatPreferencesKey("stride_length_meters")
+        val KEY_ALL_DAY_STEP_TRACKING = booleanPreferencesKey("all_day_step_tracking_enabled")
+        val KEY_VOICE_QUICK_SAVE = booleanPreferencesKey("voice_quick_save_enabled")
+        val KEY_FOCUS_DND_CONSENT = booleanPreferencesKey("focus_dnd_consent_enabled")
         val KEY_ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 }

@@ -31,6 +31,8 @@ data class FocusAlarmEntity(
     val ringingStartedAtMillis: Long? = null,
     @ColumnInfo(name = "require_camera_dismiss")
     val requireCameraDismiss: Boolean = true,
+    @ColumnInfo(name = "sound_uri")
+    val soundUri: String? = null,
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
     @ColumnInfo(name = "updated_at")
@@ -48,6 +50,7 @@ fun FocusAlarmEntity.toModel(): FocusAlarm = FocusAlarm(
     snoozedUntilEpochMillis = snoozedUntilEpochMillis,
     ringingStartedAtMillis = ringingStartedAtMillis,
     requireCameraDismiss = requireCameraDismiss,
+    soundUri = soundUri,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )
@@ -63,6 +66,7 @@ fun FocusAlarm.toEntity(): FocusAlarmEntity = FocusAlarmEntity(
     snoozedUntilEpochMillis = snoozedUntilEpochMillis,
     ringingStartedAtMillis = ringingStartedAtMillis,
     requireCameraDismiss = requireCameraDismiss,
+    soundUri = soundUri,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )

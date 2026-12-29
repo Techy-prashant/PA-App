@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -78,6 +79,7 @@ fun SignatureBottomDock(
     onNavigate: (TopLevelDestination) -> Unit,
     onQuickCreateClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onVoiceClick: (() -> Unit)? = null,
 ) {
     val reducedMotion = rememberPrefersReducedMotion()
     val haptic = LocalHapticFeedback.current
@@ -156,6 +158,43 @@ fun SignatureBottomDock(
                                 .fillMaxHeight(),
                         )
                     }
+                }
+            }
+        }
+
+        // Consistent global microphone entry point (keeps exactly 3 bottom nav tabs)
+        if (onVoiceClick != null) {
+            val micInteraction = remember { MutableInteractionSource() }
+            val micPressed by micInteraction.collectIsPressedAsState()
+            val micScale by animateFloatAsState(
+                targetValue = if (micPressed) 0.90f else 1f,
+                animationSpec = if (reducedMotion) snap() else PAAppMotion.iconBounceSpring(),
+                label = "micScale",
+            )
+            Surface(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onVoiceClick()
+                },
+                interactionSource = micInteraction,
+                modifier = Modifier
+                    .size(52.dp)
+                    .semantics { contentDescription = "Voice assistant" }
+                    .graphicsLayer {
+                        scaleX = micScale
+                        scaleY = micScale
+                    },
+                shape = CircleShape,
+                color = PAAppTheme.colors.highlight,
+                contentColor = PAAppTheme.colors.onHighlight,
+                shadowElevation = 2.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
         }

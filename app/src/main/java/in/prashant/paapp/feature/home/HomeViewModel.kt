@@ -7,7 +7,10 @@ import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.data.FoundationShellRepository
 import `in`.prashant.paapp.core.data.model.ActivitySession
 import `in`.prashant.paapp.core.data.model.ActivitySessionStatus
+import `in`.prashant.paapp.core.data.model.CalendarEvent
 import `in`.prashant.paapp.core.data.model.DailyGoalType
+import `in`.prashant.paapp.core.data.model.DailyStepAggregate
+import `in`.prashant.paapp.core.data.model.FitnessMetricsCalculator
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
 import `in`.prashant.paapp.core.data.model.LiveLocationState
@@ -26,6 +29,8 @@ import `in`.prashant.paapp.core.data.profile.PersonalisationDefaults
 import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.repository.ActivityRepository
+import `in`.prashant.paapp.core.data.repository.CalendarEventRepository
+import `in`.prashant.paapp.core.data.repository.DailyStepRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
 import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
@@ -77,8 +82,11 @@ data class HomeUiState(
     val remainingUpcomingCount: Int = 0,
     val nextUpcomingReminder: ReminderUiItem? = null,
     val nextUpcomingAlarm: FocusAlarmUiItem? = null,
+    val nextUpcomingEvent: CalendarEvent? = null,
     val ringingAlarm: FocusAlarm? = null,
     val activeActivitySession: ActivitySession? = null,
+    val autoEstimatedDistanceKm: Double = 0.0,
+    val autoStepsAvailable: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
 ) {
@@ -96,6 +104,8 @@ class HomeViewModel(
     private val focusAlarmRepository: FocusAlarmRepository? = null,
     private val scheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler,
     private val activityRepository: ActivityRepository? = null,
+    private val dailyStepRepository: DailyStepRepository? = null,
+    private val calendarEventRepository: CalendarEventRepository? = null,
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now(clock)
@@ -107,7 +117,9 @@ class HomeViewModel(
     private val activityDataFlow = combine(
         activityRepository?.observeAllSessions() ?: flowOf(emptyList()),
         activityRepository?.observeAllRoutePoints() ?: flowOf(emptyList()),
-    ) { sessions, points -> sessions to points }
+        dailyStepRepository?.observeAggregateForDate(today) ?: flowOf(null),
+        calendarEventRepository?.observeAllEvents() ?: flowOf(emptyList()),
+    ) { sessions, points, stepAgg, calEvents -> HomeActivityExtras(sessions, points, stepAgg, calEvents) }
 
     private val coreDataFlow = combine(
         taskRepository.observeAllTasks(),
@@ -115,14 +127,16 @@ class HomeViewModel(
         reminderRepository?.observeAllReminders() ?: flowOf(emptyList()),
         focusAlarmRepository?.observeAllAlarms() ?: flowOf(emptyList()),
         activityDataFlow,
-    ) { allTasks, allOccurrences, allReminders, allAlarms, activityPair ->
+    ) { allTasks, allOccurrences, allReminders, allAlarms, extras ->
         HomeScheduleData(
             tasks = allTasks,
             occurrences = allOccurrences,
             reminders = allReminders,
             alarms = allAlarms,
-            activitySessions = activityPair.first,
-            activityRoutePoints = activityPair.second,
+            activitySessions = extras.sessions,
+            activityRoutePoints = extras.points,
+            todayStepAggregate = extras.stepAggregate,
+            calendarEvents = extras.calendarEvents,
         )
     }
 
@@ -222,8 +236,26 @@ class HomeViewModel(
             }
         }
         val recordedSteps = todaySessions.mapNotNull { it.stepsCount }
-        val todayStepsTotal = if (recordedSteps.isEmpty()) null else recordedSteps.sum()
+        val autoStepCount = scheduleData.todayStepAggregate?.totalSteps
+        val todayStepsTotal = when {
+            autoStepCount != null && autoStepCount > 0 -> autoStepCount
+            recordedSteps.isNotEmpty() -> recordedSteps.sum()
+            hasActivityPerm && scheduleData.todayStepAggregate != null -> scheduleData.todayStepAggregate.totalSteps
+            else -> null
+        }
+        val strideMeters = FitnessMetricsCalculator.resolveStrideLengthMeters(
+            customStrideLengthMeters = profile.strideLengthMeters,
+            heightCm = profile.heightCm,
+        )
+        val estimatedStepDistKm = todayStepsTotal?.let { FitnessMetricsCalculator.estimateDistanceKm(it, strideMeters) } ?: 0.0
         val todayDistanceTotalKm = todaySessions.sumOf { it.distanceKm }
+
+        val nextEvent = scheduleData.calendarEvents
+            .filter {
+                it.endDate.isAfter(currentDate) ||
+                    (it.endDate == currentDate && it.endTime.isAfter(currentTime))
+            }
+            .minByOrNull { it.startDateTime }
 
         val travelSnapshot = TodayTravelSnapshot(
             localAnchor = liveLocation.currentLocation?.point,
@@ -265,8 +297,11 @@ class HomeViewModel(
             remainingUpcomingCount = remainingAfterNext,
             nextUpcomingReminder = nextReminder,
             nextUpcomingAlarm = nextAlarm,
+            nextUpcomingEvent = nextEvent,
             ringingAlarm = ringingAlarm,
             activeActivitySession = activeActivity,
+            autoEstimatedDistanceKm = estimatedStepDistKm,
+            autoStepsAvailable = todayStepsTotal != null,
             isLoading = false,
             errorMessage = null,
         )
@@ -376,6 +411,13 @@ class HomeViewModel(
         }
     }
 
+    private data class HomeActivityExtras(
+        val sessions: List<ActivitySession>,
+        val points: List<`in`.prashant.paapp.core.data.model.ActivityRoutePoint>,
+        val stepAggregate: DailyStepAggregate?,
+        val calendarEvents: List<CalendarEvent>,
+    )
+
     private data class HomeScheduleData(
         val tasks: List<`in`.prashant.paapp.core.data.model.Task>,
         val occurrences: List<`in`.prashant.paapp.core.data.model.TaskOccurrence>,
@@ -383,6 +425,8 @@ class HomeViewModel(
         val alarms: List<FocusAlarm>,
         val activitySessions: List<ActivitySession> = emptyList(),
         val activityRoutePoints: List<`in`.prashant.paapp.core.data.model.ActivityRoutePoint> = emptyList(),
+        val todayStepAggregate: DailyStepAggregate? = null,
+        val calendarEvents: List<CalendarEvent> = emptyList(),
     )
 
     companion object {
@@ -395,6 +439,8 @@ class HomeViewModel(
             focusAlarmRepository: FocusAlarmRepository,
             scheduler: ReminderAlarmScheduler,
             activityRepository: ActivityRepository? = null,
+            dailyStepRepository: DailyStepRepository? = null,
+            calendarEventRepository: CalendarEventRepository? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -407,6 +453,8 @@ class HomeViewModel(
                     focusAlarmRepository = focusAlarmRepository,
                     scheduler = scheduler,
                     activityRepository = activityRepository,
+                    dailyStepRepository = dailyStepRepository,
+                    calendarEventRepository = calendarEventRepository,
                 ) as T
             }
         }

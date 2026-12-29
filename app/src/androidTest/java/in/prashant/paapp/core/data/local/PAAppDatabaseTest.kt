@@ -117,6 +117,7 @@ class PAAppDatabaseTest {
                 PAAppDatabase.MIGRATION_2_3,
                 PAAppDatabase.MIGRATION_3_4,
                 PAAppDatabase.MIGRATION_4_5,
+                PAAppDatabase.MIGRATION_5_6,
             )
             .allowMainThreadQueries()
             .build()
@@ -236,7 +237,7 @@ class PAAppDatabaseTest {
         v2Helper.writableDatabase.close()
 
         val migratedDb = Room.databaseBuilder(context, PAAppDatabase::class.java, dbName)
-            .addMigrations(PAAppDatabase.MIGRATION_2_3, PAAppDatabase.MIGRATION_3_4, PAAppDatabase.MIGRATION_4_5)
+            .addMigrations(PAAppDatabase.MIGRATION_2_3, PAAppDatabase.MIGRATION_3_4, PAAppDatabase.MIGRATION_4_5, PAAppDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
         try {
@@ -295,7 +296,7 @@ class PAAppDatabaseTest {
         v3Helper.writableDatabase.close()
 
         val migratedDb = Room.databaseBuilder(context, PAAppDatabase::class.java, dbName)
-            .addMigrations(PAAppDatabase.MIGRATION_3_4, PAAppDatabase.MIGRATION_4_5)
+            .addMigrations(PAAppDatabase.MIGRATION_3_4, PAAppDatabase.MIGRATION_4_5, PAAppDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
         try {
@@ -514,7 +515,7 @@ class PAAppDatabaseTest {
         v4Helper.writableDatabase.close()
 
         val migratedDb = Room.databaseBuilder(context, PAAppDatabase::class.java, dbName)
-            .addMigrations(PAAppDatabase.MIGRATION_4_5)
+            .addMigrations(PAAppDatabase.MIGRATION_4_5, PAAppDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
         try {
@@ -558,5 +559,34 @@ class PAAppDatabaseTest {
             migratedDb.close()
             context.deleteDatabase(dbName)
         }
+    }
+
+    @Test
+    fun fitnessTransaction_habitsAndFocusSession_persistCleanly() = runTest {
+        val stepRepo = `in`.prashant.paapp.core.data.repository.OfflineDailyStepRepository(database.fitnessDao())
+        val prodRepo = `in`.prashant.paapp.core.data.repository.OfflineProductivityRepository(database.productivityDao(), mutableClock)
+        val zone = java.time.ZoneId.of("Asia/Kolkata")
+        val day = LocalDate.of(2026, 12, 29)
+        val wall = java.time.ZonedDateTime.of(2026, 12, 29, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+        // First reading establishes baseline (0 delta)
+        val first = stepRepo.recordCumulativeReading(5_000L, 1_000_000L, wall, 10L, zone)
+        assertEquals(0, first.deltaStepsToAdd)
+        // Duplicate reading yields 0 delta
+        val dup = stepRepo.recordCumulativeReading(5_000L, 1_005_000L, wall + 5_000L, 10L, zone)
+        assertEquals(0, dup.deltaStepsToAdd)
+        // Increment adds delta cleanly
+        val inc = stepRepo.recordCumulativeReading(5_250L, 1_060_000L, wall + 60_000L, 20L, zone)
+        assertEquals(250, inc.deltaStepsToAdd)
+        assertEquals(250, stepRepo.getAggregateForDate(day)?.totalSteps)
+
+        // Habits & Focus sessions
+        val habitId = prodRepo.createHabit("Evening walk")
+        assertTrue(prodRepo.toggleHabitCompletion(habitId, day))
+        assertEquals(1, prodRepo.getAllHabitCompletionsSnapshot().size)
+
+        val focusId = prodRepo.startFocusSession("Math revision", 25)
+        assertTrue(prodRepo.finishFocusSession(focusId, true))
+        assertEquals(1, prodRepo.getAllFocusSessionsSnapshot().size)
     }
 }

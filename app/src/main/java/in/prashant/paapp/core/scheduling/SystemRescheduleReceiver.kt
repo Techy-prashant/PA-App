@@ -34,6 +34,8 @@ class SystemRescheduleReceiver : BroadcastReceiver() {
                 events.filter { it.reminderEnabled }.forEach { event ->
                     app.appContainer.reminderAlarmScheduler.scheduleCalendarEventReminder(event)
                 }
+                `in`.prashant.paapp.core.activity.AllDayStepTracker.schedulePeriodicSync(context)
+                `in`.prashant.paapp.core.activity.AllDayStepTracker.enqueueImmediateSync(context)
             } finally {
                 pendingResult.finish()
             }

@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import `in`.prashant.paapp.core.common.TaskDateTimeUtils
+import `in`.prashant.paapp.core.data.model.CalendarEvent
 import `in`.prashant.paapp.core.data.model.DailyGoalType
 import `in`.prashant.paapp.core.data.model.FocusAlarm
 import `in`.prashant.paapp.core.data.model.FocusAlarmScheduleCalculator
@@ -228,6 +229,7 @@ fun ActivityDistanceWidget(
     dailyDistanceGoalKm: Float,
     onOpenActivity: () -> Unit,
     modifier: Modifier = Modifier,
+    estimatedStepDistanceKm: Double = 0.0,
 ) {
     val haptics = LocalHapticFeedback.current
     var showDistancePrimary by remember(dailyGoalType) {
@@ -247,8 +249,10 @@ fun ActivityDistanceWidget(
     } else {
         0f
     }
+    val displayDistKm = if (todayDistanceKm > 0.0) todayDistanceKm else estimatedStepDistanceKm
+    val isEstDist = todayDistanceKm <= 0.0 && estimatedStepDistanceKm > 0.0
     val distanceProgress = if (dailyDistanceGoalKm > 0f) {
-        (todayDistanceKm.toFloat() / dailyDistanceGoalKm).coerceIn(0f, 1f)
+        (displayDistKm.toFloat() / dailyDistanceGoalKm).coerceIn(0f, 1f)
     } else {
         0f
     }
@@ -260,7 +264,7 @@ fun ActivityDistanceWidget(
         label = "activity_steps_anim",
     )
     val animatedKm by animateFloatAsState(
-        targetValue = todayDistanceKm.toFloat(),
+        targetValue = displayDistKm.toFloat(),
         animationSpec = tween(durationMillis = 520),
         label = "activity_km_anim",
     )
@@ -344,7 +348,7 @@ fun ActivityDistanceWidget(
                                 color = PAAppTheme.colors.onActivityContainer,
                             )
                             Text(
-                                text = "of %.1f km".format(dailyDistanceGoalKm),
+                                text = "of %.1f km${if (isEstDist) " (est.)" else ""}".format(dailyDistanceGoalKm),
                                 style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                                 color = PAAppTheme.colors.onActivityContainer.copy(alpha = 0.78f),
                             )
@@ -355,7 +359,7 @@ fun ActivityDistanceWidget(
                                 color = PAAppTheme.colors.onActivityContainer,
                             )
                             Text(
-                                text = "of %,d · %.1f km".format(dailyStepGoal, animatedKm),
+                                text = "of %,d · %.1f km${if (isEstDist) " est." else ""}".format(dailyStepGoal, animatedKm),
                                 style = MaterialTheme.typography.bodySmall.tabularNumbers(),
                                 color = PAAppTheme.colors.onActivityContainer.copy(alpha = 0.78f),
                             )
@@ -384,6 +388,7 @@ fun NextUpcomingTaskSection(
     modifier: Modifier = Modifier,
     nextReminder: ReminderUiItem? = null,
     nextAlarm: FocusAlarmUiItem? = null,
+    nextEvent: CalendarEvent? = null,
     ringingAlarm: FocusAlarm? = null,
     onToggleReminderComplete: (Reminder) -> Unit = {},
     onReminderClick: (Reminder) -> Unit = {},
@@ -458,6 +463,49 @@ fun NextUpcomingTaskSection(
             )
             TextButton(onClick = onOpenPlanner) {
                 Text(if (remainingCount > 0) "Planner ($remainingCount)" else "Planner")
+            }
+        }
+
+        if (nextEvent != null) {
+            val eventDateLabel = TaskDateTimeUtils.formatDueDate(nextEvent.startDate, referenceDate)
+            val startLabel = TaskDateTimeUtils.formatDueTime(nextEvent.startTime, is24Hour)
+            val endLabel = TaskDateTimeUtils.formatDueTime(nextEvent.endTime, is24Hour)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable(onClick = onOpenPlanner),
+                shape = MaterialTheme.shapes.large,
+                color = PAAppTheme.colors.cardSurface,
+                border = BorderStroke(1.dp, PAAppTheme.colors.borderSubtle),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PAAppTheme.spacing.md, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = nextEvent.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "$eventDateLabel · $startLabel–$endLabel",
+                            style = MaterialTheme.typography.bodySmall.tabularNumbers(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    PAAppBadgePill(
+                        text = nextEvent.category.label,
+                        containerColor = PAAppTheme.colors.reminderContainer,
+                        contentColor = PAAppTheme.colors.onReminderContainer,
+                    )
+                }
             }
         }
 

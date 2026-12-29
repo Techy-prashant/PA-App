@@ -12,8 +12,15 @@ import `in`.prashant.paapp.core.data.model.CalendarEvent
 import `in`.prashant.paapp.core.data.model.CalendarEventCategory
 import `in`.prashant.paapp.core.data.model.CalendarEventColor
 import `in`.prashant.paapp.core.data.model.DailyGoalType
+import `in`.prashant.paapp.core.data.model.DailyStepAggregate
 import `in`.prashant.paapp.core.data.model.FocusAlarm
+import `in`.prashant.paapp.core.data.model.FocusSession
+import `in`.prashant.paapp.core.data.model.FocusSessionStatus
 import `in`.prashant.paapp.core.data.model.GeoPoint
+import `in`.prashant.paapp.core.data.model.Habit
+import `in`.prashant.paapp.core.data.model.HabitCategory
+import `in`.prashant.paapp.core.data.model.HabitCompletion
+import `in`.prashant.paapp.core.data.model.HabitFrequency
 import `in`.prashant.paapp.core.data.model.LocalDataRetention
 import `in`.prashant.paapp.core.data.model.LocationPrecision
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
@@ -33,7 +40,9 @@ import `in`.prashant.paapp.core.data.profile.ProfilePhotoStorage
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.repository.ActivityRepository
 import `in`.prashant.paapp.core.data.repository.CalendarEventRepository
+import `in`.prashant.paapp.core.data.repository.DailyStepRepository
 import `in`.prashant.paapp.core.data.repository.FocusAlarmRepository
+import `in`.prashant.paapp.core.data.repository.ProductivityRepository
 import `in`.prashant.paapp.core.data.repository.ReminderRepository
 import `in`.prashant.paapp.core.data.repository.TaskRepository
 import `in`.prashant.paapp.core.design.ThemeMode
@@ -58,6 +67,9 @@ data class BackupSummaryCounts(
     val routePointsCount: Int,
     val includesHomeReference: Boolean,
     val calendarEventsCount: Int = 0,
+    val dailyStepDaysCount: Int = 0,
+    val habitsCount: Int = 0,
+    val focusSessionsCount: Int = 0,
 )
 
 data class ParsedPAAppBackup(
@@ -74,6 +86,10 @@ data class ParsedPAAppBackup(
     val routePoints: List<ActivityRoutePoint>,
     val summary: BackupSummaryCounts,
     val calendarEvents: List<CalendarEvent> = emptyList(),
+    val dailyStepAggregates: List<DailyStepAggregate> = emptyList(),
+    val habits: List<Habit> = emptyList(),
+    val habitCompletions: List<HabitCompletion> = emptyList(),
+    val focusSessions: List<FocusSession> = emptyList(),
 )
 
 sealed interface BackupParseResult {
@@ -106,6 +122,8 @@ class PAAppBackupDataManager(
     private val sessionController: ActivitySessionController? = null,
     private val clock: Clock = Clock.systemDefaultZone(),
     private val calendarEventRepository: CalendarEventRepository? = null,
+    private val dailyStepRepository: DailyStepRepository? = null,
+    private val productivityRepository: ProductivityRepository? = null,
 ) {
 
     suspend fun exportToJson(includeHomeReference: Boolean = false): Result<String> = runCatching {
@@ -119,11 +137,15 @@ class PAAppBackupDataManager(
         val sessions = activityRepository.observeAllSessions().first()
         val routePoints = activityRepository.observeAllRoutePoints().first()
         val calendarEvents = calendarEventRepository?.getAllEventsSnapshot().orEmpty()
+        val dailySteps = dailyStepRepository?.getAllAggregatesSnapshot().orEmpty()
+        val habits = productivityRepository?.getAllHabitsSnapshot().orEmpty()
+        val habitCompletions = productivityRepository?.getAllHabitCompletionsSnapshot().orEmpty()
+        val focusSessions = productivityRepository?.getAllFocusSessionsSnapshot().orEmpty()
 
         val root = JSONObject().apply {
             put("format", FORMAT_ID)
             put("schemaVersion", SUPPORTED_SCHEMA_VERSION)
-            put("databaseVersion", 5)
+            put("databaseVersion", 6)
             put("exportedAtMillis", clock.millis())
             put("themeMode", theme.name)
             if (homeRef != null) {
@@ -143,6 +165,10 @@ class PAAppBackupDataManager(
             put("focusAlarms", JSONArray(alarms.map(::encodeAlarm)))
             put("activitySessions", JSONArray(sessions.map(::encodeActivitySession)))
             put("activityRoutePoints", JSONArray(routePoints.map(::encodeRoutePoint)))
+            put("dailyStepAggregates", JSONArray(dailySteps.map(::encodeDailySteps)))
+            put("habits", JSONArray(habits.map(::encodeHabit)))
+            put("habitCompletions", JSONArray(habitCompletions.map(::encodeHabitCompletion)))
+            put("focusSessions", JSONArray(focusSessions.map(::encodeFocusSession)))
         }
         root.toString(2)
     }
@@ -224,6 +250,10 @@ class PAAppBackupDataManager(
             val alarms = decodeArray(root.optJSONArray("focusAlarms"), ::decodeAlarm)
             val sessions = decodeArray(root.optJSONArray("activitySessions"), ::decodeActivitySession)
             val routePoints = decodeArray(root.optJSONArray("activityRoutePoints"), ::decodeRoutePoint)
+            val dailySteps = decodeArray(root.optJSONArray("dailyStepAggregates"), ::decodeDailySteps)
+            val habits = decodeArray(root.optJSONArray("habits"), ::decodeHabit)
+            val habitCompletions = decodeArray(root.optJSONArray("habitCompletions"), ::decodeHabitCompletion)
+            val focusSessions = decodeArray(root.optJSONArray("focusSessions"), ::decodeFocusSession)
 
             val counts = BackupSummaryCounts(
                 tasksCount = tasks.size,
@@ -234,6 +264,9 @@ class PAAppBackupDataManager(
                 routePointsCount = routePoints.size,
                 includesHomeReference = homeRef != null,
                 calendarEventsCount = calendarEvents.size,
+                dailyStepDaysCount = dailySteps.size,
+                habitsCount = habits.size,
+                focusSessionsCount = focusSessions.size,
             )
 
             BackupParseResult.Success(
@@ -251,6 +284,10 @@ class PAAppBackupDataManager(
                     routePoints = routePoints,
                     summary = counts,
                     calendarEvents = calendarEvents,
+                    dailyStepAggregates = dailySteps,
+                    habits = habits,
+                    habitCompletions = habitCompletions,
+                    focusSessions = focusSessions,
                 ),
             )
         }.getOrElse { err ->
@@ -265,6 +302,8 @@ class PAAppBackupDataManager(
         focusAlarmRepository.deleteAllAlarms()
         taskRepository.deleteAllTasks()
         activityRepository.deleteAllSessions()
+        dailyStepRepository?.deleteAll()
+        productivityRepository?.deleteAll()
 
         val taskIdMap = taskRepository.restoreTasksAndOccurrences(
             tasks = backup.tasks,
@@ -288,6 +327,9 @@ class PAAppBackupDataManager(
             },
             routesByOldSessionId = routesBySession,
         )
+        dailyStepRepository?.restoreAggregates(backup.dailyStepAggregates)
+        productivityRepository?.restoreHabitsAndCompletions(backup.habits, backup.habitCompletions)
+        productivityRepository?.restoreFocusSessions(backup.focusSessions)
 
         val existingPhoto = userProfileRepository.userProfile.first().profilePhotoPath
         userPreferencesRepository.setThemeMode(backup.themeMode)
@@ -357,6 +399,8 @@ class PAAppBackupDataManager(
         focusAlarmRepository.deleteAllAlarms()
         taskRepository.deleteAllTasks()
         activityRepository.deleteAllSessions()
+        dailyStepRepository?.deleteAll()
+        productivityRepository?.deleteAll()
         liveLocationRepository?.resetReferenceLocation()
         userPreferencesRepository.clearHomeReferenceLocation()
         userPreferencesRepository.setThemeMode(ThemeMode.SYSTEM)
@@ -610,6 +654,7 @@ class PAAppBackupDataManager(
         put("isEnabled", a.isEnabled)
         put("snoozeDurationMinutes", a.snoozeDurationMinutes)
         put("requireCameraDismiss", a.requireCameraDismiss)
+        a.soundUri?.let { put("soundUri", it) }
         put("createdAt", a.createdAt)
         put("updatedAt", a.updatedAt)
     }
@@ -630,6 +675,7 @@ class PAAppBackupDataManager(
             isEnabled = obj.optBoolean("isEnabled", true),
             snoozeDurationMinutes = obj.optInt("snoozeDurationMinutes", FocusAlarm.DEFAULT_SNOOZE_MINUTES).coerceIn(1, 60),
             requireCameraDismiss = obj.optBoolean("requireCameraDismiss", true),
+            soundUri = if (obj.has("soundUri") && !obj.isNull("soundUri")) obj.getString("soundUri") else null,
             createdAt = obj.optLong("createdAt", clock.millis()),
             updatedAt = obj.optLong("updatedAt", clock.millis()),
         )
@@ -752,6 +798,96 @@ class PAAppBackupDataManager(
             sequenceIndex = obj.getInt("sequenceIndex"),
         )
     }
+
+    private fun encodeDailySteps(d: DailyStepAggregate): JSONObject = JSONObject().apply {
+        put("localDate", d.localDate.toString())
+        put("totalSteps", d.totalSteps)
+        put("walkingDurationMillis", d.walkingDurationMillis)
+        put("runningDurationMillis", d.runningDurationMillis)
+        put("lastUpdatedAtMillis", d.lastUpdatedAtMillis)
+        put("sourceNote", d.sourceNote)
+    }
+
+    private fun decodeDailySteps(obj: JSONObject): DailyStepAggregate = DailyStepAggregate(
+        localDate = LocalDate.parse(obj.getString("localDate")),
+        totalSteps = obj.optInt("totalSteps", 0).coerceAtLeast(0),
+        walkingDurationMillis = obj.optLong("walkingDurationMillis", 0L).coerceAtLeast(0L),
+        runningDurationMillis = obj.optLong("runningDurationMillis", 0L).coerceAtLeast(0L),
+        lastUpdatedAtMillis = obj.optLong("lastUpdatedAtMillis", 0L),
+        sourceNote = obj.optString("sourceNote", "Hardware step counter"),
+    )
+
+    private fun encodeHabit(h: Habit): JSONObject = JSONObject().apply {
+        put("id", h.id)
+        put("title", h.title)
+        put("category", h.category.name)
+        put("frequency", h.frequency.name)
+        put("targetWeekdays", JSONArray(h.targetWeekdays.map { it.name }))
+        put("targetPerWeek", h.targetPerWeek)
+        put("colorKey", h.colorKey.name)
+        put("isArchived", h.isArchived)
+        put("createdAt", h.createdAt)
+        put("updatedAt", h.updatedAt)
+    }
+
+    private fun decodeHabit(obj: JSONObject): Habit {
+        val weekdays = mutableSetOf<DayOfWeek>()
+        obj.optJSONArray("targetWeekdays")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                DayOfWeek.entries.find { it.name == arr.optString(i) }?.let(weekdays::add)
+            }
+        }
+        return Habit(
+            id = obj.optLong("id", 0L),
+            title = obj.getString("title").ifBlank { "Habit" },
+            category = HabitCategory.entries.find { it.name == obj.optString("category") } ?: HabitCategory.CUSTOM,
+            frequency = HabitFrequency.entries.find { it.name == obj.optString("frequency") } ?: HabitFrequency.DAILY,
+            targetWeekdays = weekdays.ifEmpty { DayOfWeek.entries.toSet() },
+            targetPerWeek = obj.optInt("targetPerWeek", 7).coerceIn(1, 7),
+            colorKey = CalendarEventColor.entries.find { it.name == obj.optString("colorKey") } ?: CalendarEventColor.TEAL,
+            isArchived = obj.optBoolean("isArchived", false),
+            createdAt = obj.optLong("createdAt", clock.millis()),
+            updatedAt = obj.optLong("updatedAt", clock.millis()),
+        )
+    }
+
+    private fun encodeHabitCompletion(c: HabitCompletion): JSONObject = JSONObject().apply {
+        put("id", c.id)
+        put("habitId", c.habitId)
+        put("localDate", c.localDate.toString())
+        put("completedAtMillis", c.completedAtMillis)
+    }
+
+    private fun decodeHabitCompletion(obj: JSONObject): HabitCompletion = HabitCompletion(
+        id = obj.optLong("id", 0L),
+        habitId = obj.getLong("habitId"),
+        localDate = LocalDate.parse(obj.getString("localDate")),
+        completedAtMillis = obj.optLong("completedAtMillis", clock.millis()),
+    )
+
+    private fun encodeFocusSession(s: FocusSession): JSONObject = JSONObject().apply {
+        put("id", s.id)
+        put("label", s.label)
+        put("targetDurationMinutes", s.targetDurationMinutes)
+        put("actualDurationMillis", s.actualDurationMillis)
+        s.linkedEventId?.let { put("linkedEventId", it) }
+        put("startedAtMillis", s.startedAtMillis)
+        s.endedAtMillis?.let { put("endedAtMillis", it) }
+        put("localDate", s.localDate.toString())
+        put("status", s.status.name)
+    }
+
+    private fun decodeFocusSession(obj: JSONObject): FocusSession = FocusSession(
+        id = obj.optLong("id", 0L),
+        label = obj.optString("label", "Focus session"),
+        targetDurationMinutes = obj.optInt("targetDurationMinutes", 25).coerceIn(1, 240),
+        actualDurationMillis = obj.optLong("actualDurationMillis", 0L).coerceAtLeast(0L),
+        linkedEventId = if (obj.has("linkedEventId") && !obj.isNull("linkedEventId")) obj.getLong("linkedEventId") else null,
+        startedAtMillis = obj.optLong("startedAtMillis", clock.millis()),
+        endedAtMillis = if (obj.has("endedAtMillis") && !obj.isNull("endedAtMillis")) obj.getLong("endedAtMillis") else null,
+        localDate = LocalDate.parse(obj.getString("localDate")),
+        status = FocusSessionStatus.entries.find { it.name == obj.optString("status") } ?: FocusSessionStatus.COMPLETED,
+    )
 
     companion object {
         const val FORMAT_ID = "pa_app_backup"

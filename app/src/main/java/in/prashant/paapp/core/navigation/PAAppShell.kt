@@ -84,6 +84,7 @@ import `in`.prashant.paapp.feature.planner.ReminderEditorBottomSheet
 import `in`.prashant.paapp.feature.planner.ReminderEditorViewModel
 import `in`.prashant.paapp.feature.planner.TaskEditorBottomSheet
 import `in`.prashant.paapp.feature.planner.TaskEditorViewModel
+import `in`.prashant.paapp.feature.voice.VoiceAssistantSheet
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -113,6 +114,7 @@ fun PAAppShell(
     var showReminderEditor by rememberSaveable { mutableStateOf(false) }
     var showFocusAlarmEditor by rememberSaveable { mutableStateOf(false) }
     var showCalendarEventEditor by rememberSaveable { mutableStateOf(false) }
+    var showVoiceAssistant by rememberSaveable { mutableStateOf(false) }
     var selectedOccurrenceItem by remember { mutableStateOf<ScheduledTaskItem?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -127,6 +129,8 @@ fun PAAppShell(
             focusAlarmRepository = appContainer.focusAlarmRepository,
             scheduler = appContainer.reminderAlarmScheduler,
             activityRepository = appContainer.activityRepository,
+            dailyStepRepository = appContainer.dailyStepRepository,
+            calendarEventRepository = appContainer.calendarEventRepository,
         ),
     )
     val plannerViewModel: PlannerViewModel = viewModel(
@@ -151,6 +155,11 @@ fun PAAppShell(
             userProfileRepository = appContainer.userProfileRepository,
             activityRepository = appContainer.activityRepository,
             sessionController = appContainer.activitySessionTracker,
+            dailyStepRepository = appContainer.dailyStepRepository,
+            allDayStepTracker = appContainer.allDayStepTracker,
+            productivityRepository = appContainer.productivityRepository,
+            taskRepository = appContainer.taskRepository,
+            calendarEventRepository = appContainer.calendarEventRepository,
         ),
     )
     val taskEditorViewModel: TaskEditorViewModel = viewModel(
@@ -226,6 +235,7 @@ fun PAAppShell(
                     navController.navigateToTopLevel(destination)
                 },
                 onQuickCreateClick = { showCreateSheet = true },
+                onVoiceClick = { showVoiceAssistant = true },
             )
         },
     ) { innerPadding ->
@@ -358,6 +368,11 @@ fun PAAppShell(
                     onDismissDeleteSession = activityViewModel::dismissDeleteSession,
                     onConfirmDeleteSession = activityViewModel::confirmDeleteSession,
                     onRefreshCapabilities = activityViewModel::refreshTrackingCapabilities,
+                    onToggleHabit = activityViewModel::toggleHabit,
+                    onAddHabit = activityViewModel::addHabit,
+                    onDeleteHabit = activityViewModel::deleteHabit,
+                    onStartFocusSession = activityViewModel::startFocusSession,
+                    onFinishFocusSession = activityViewModel::finishFocusSession,
                 )
             }
         }
@@ -526,6 +541,20 @@ fun PAAppShell(
             onDismissDeleteConfirmation = calendarEventEditorViewModel::dismissDeleteConfirmation,
             onConfirmDelete = calendarEventEditorViewModel::confirmDeleteEvent,
             onDismiss = { showCalendarEventEditor = false },
+        )
+    }
+
+    if (showVoiceAssistant) {
+        VoiceAssistantSheet(
+            router = appContainer.hybridIntelligenceRouter,
+            executor = appContainer.voiceCommandExecutor,
+            quickSaveEnabled = homeUiState.userProfile.voiceQuickSaveEnabled,
+            onActionFeedback = { msg ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(msg)
+                }
+            },
+            onDismiss = { showVoiceAssistant = false },
         )
     }
     }

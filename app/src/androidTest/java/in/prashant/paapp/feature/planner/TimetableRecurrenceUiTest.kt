@@ -110,7 +110,13 @@ class TimetableRecurrenceUiTest {
                 `in`.prashant.paapp.core.data.repository.OfflineCalendarEventRepository(database.calendarEventDao())
             override val focusAlarmRepository: FocusAlarmRepository = OfflineFocusAlarmRepository(database.focusAlarmDao())
             override val activityRepository: ActivityRepository = activityRepo
+            override val dailyStepRepository: `in`.prashant.paapp.core.data.repository.DailyStepRepository =
+                `in`.prashant.paapp.core.data.repository.OfflineDailyStepRepository(database.fitnessDao())
+            override val productivityRepository: `in`.prashant.paapp.core.data.repository.ProductivityRepository =
+                `in`.prashant.paapp.core.data.repository.OfflineProductivityRepository(database.productivityDao())
             override val stepSensorMonitor: StepSensorMonitor = stepMonitor
+            override val allDayStepTracker: `in`.prashant.paapp.core.activity.AllDayStepTracker =
+                `in`.prashant.paapp.core.activity.AllDayStepTracker(context, dailyStepRepository, stepSensorMonitor)
             override val activitySessionTracker: ActivitySessionTracker = tracker
             override val reminderAlarmScheduler: ReminderAlarmScheduler = NoOpReminderAlarmScheduler
             override val userPreferencesRepository: UserPreferencesRepository =
@@ -120,6 +126,12 @@ class TimetableRecurrenceUiTest {
                 FoundationShellRepository()
             override val liveLocationRepository: LiveLocationRepository =
                 NoOpLiveLocationRepository()
+            override val hybridIntelligenceRouter: `in`.prashant.paapp.core.intelligence.HybridIntelligenceRouter =
+                `in`.prashant.paapp.core.intelligence.HybridIntelligenceRouter()
+            override val voiceCommandExecutor: `in`.prashant.paapp.core.voice.VoiceCommandExecutor =
+                `in`.prashant.paapp.core.voice.VoiceCommandExecutor(
+                    taskRepository, reminderRepository, calendarEventRepository, focusAlarmRepository, dailyStepRepository, userProfileRepository,
+                )
             override val backupDataManager: PAAppBackupDataManager = PAAppBackupDataManager(
                 taskRepository = taskRepository,
                 reminderRepository = reminderRepository,

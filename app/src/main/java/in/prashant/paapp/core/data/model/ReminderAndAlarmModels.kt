@@ -62,6 +62,7 @@ data class FocusAlarm(
     val snoozedUntilEpochMillis: Long? = null,
     val ringingStartedAtMillis: Long? = null,
     val requireCameraDismiss: Boolean = true,
+    val soundUri: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
 ) {

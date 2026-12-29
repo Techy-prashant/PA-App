@@ -111,6 +111,11 @@ fun ActivityScreen(
     onDismissDeleteSession: () -> Unit = {},
     onConfirmDeleteSession: () -> Unit = {},
     onRefreshCapabilities: () -> Unit = {},
+    onToggleHabit: (Long) -> Unit = {},
+    onAddHabit: (String, `in`.prashant.paapp.core.data.model.HabitCategory) -> Unit = { _, _ -> },
+    onDeleteHabit: (Long) -> Unit = {},
+    onStartFocusSession: (String, Int) -> Unit = { _, _ -> },
+    onFinishFocusSession: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -471,7 +476,7 @@ fun ActivityScreen(
                         modifier = Modifier.weight(1f),
                     )
                     MetricEditorialBand(
-                        label = "Distance",
+                        label = "GPS distance",
                         value = uiState.distanceDisplay,
                         modifier = Modifier.weight(1f),
                     )
@@ -616,6 +621,63 @@ fun ActivityScreen(
                     )
                 }
                 }
+
+            item(key = "activity_auto_steps_card") {
+                AutoStepsDashboardCard(
+                    todayAutoSteps = uiState.todayAutoSteps,
+                    dailyStepGoal = uiState.dailyStepGoal,
+                    strideLengthMeters = uiState.strideLengthMeters,
+                    estimatedDistanceKm = uiState.autoEstimatedDistanceKm,
+                    estimatedDurationLabel = uiState.autoEstimatedDurationLabel,
+                    estimatedCaloriesKcal = uiState.autoEstimatedCaloriesKcal,
+                    sensorLabel = uiState.sensorLabel,
+                    sensorAvailability = uiState.sensorAvailability,
+                    ignoringBatteryOpt = PermissionStatusHelper.isIgnoringBatteryOptimizations(context),
+                    onGrantActivityPermission = {
+                        val perm = PermissionStatusHelper.activityPermissionNameOrNull()
+                        if (perm != null) {
+                            activityRecognitionLauncher.launch(perm)
+                        }
+                    },
+                    onOpenBatterySettings = {
+                        runCatching {
+                            context.startActivity(PermissionStatusHelper.batteryOptimizationSettingsIntent())
+                        }
+                    },
+                )
+            }
+
+            item(key = "activity_step_trends") {
+                StepTrendChartCard(
+                    weeklyPoints = uiState.weeklyStepTrend,
+                    monthlyPoints = uiState.monthlyStepTrend,
+                    dailyGoal = uiState.dailyStepGoal,
+                )
+            }
+
+            uiState.weeklyInsights?.let { insights ->
+                item(key = "activity_weekly_insights") {
+                    WeeklyInsightsSummaryCard(insights = insights)
+                }
+            }
+
+            item(key = "activity_focus_mode") {
+                FocusTimerCard(
+                    activeFocusSession = uiState.activeFocusSession,
+                    focusRemainingSeconds = uiState.focusRemainingSeconds,
+                    onStartFocus = onStartFocusSession,
+                    onFinishFocus = onFinishFocusSession,
+                )
+            }
+
+            item(key = "activity_habits_card") {
+                HabitsCompactCard(
+                    habits = uiState.habitsWithStats,
+                    onToggleHabit = onToggleHabit,
+                    onAddHabit = onAddHabit,
+                    onDeleteHabit = onDeleteHabit,
+                )
+            }
             }
         }
         }

@@ -87,7 +87,7 @@ class FocusAlarmRingingService : Service() {
 
             if (decision.shouldPlaySound) {
                 startAlarmAudio(
-                    uriString = profile?.alarmSoundUri,
+                    uriString = alarm.soundUri ?: profile?.alarmSoundUri,
                     targetGain = decision.effectiveGain,
                 )
             }

@@ -37,6 +37,7 @@ class OfflineFocusAlarmRepository(
         isEnabled: Boolean,
         snoozeDurationMinutes: Int,
         requireCameraDismiss: Boolean,
+        soundUri: String?,
     ): Long {
         val cleanLabel = label.trim().ifEmpty { "Focus alarm" }
         val now = clock.millis()
@@ -51,6 +52,7 @@ class OfflineFocusAlarmRepository(
                 snoozedUntilEpochMillis = null,
                 ringingStartedAtMillis = null,
                 requireCameraDismiss = requireCameraDismiss,
+                soundUri = soundUri,
                 createdAt = now,
                 updatedAt = now,
             ),

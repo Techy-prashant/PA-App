@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import `in`.prashant.paapp.core.activity.ActivitySessionController
+import `in`.prashant.paapp.core.activity.AllDayStepTracker
+import `in`.prashant.paapp.core.activity.HardwareStepSensorInfo
 import `in`.prashant.paapp.core.activity.LiveActivityTrackingState
+import `in`.prashant.paapp.core.activity.StepSensorAvailability
 import `in`.prashant.paapp.core.data.ActivityRecordItem
 import `in`.prashant.paapp.core.data.DayChipItem
 import `in`.prashant.paapp.core.data.FoundationShellRepository
@@ -16,10 +19,23 @@ import `in`.prashant.paapp.core.data.model.ActivitySessionWithRoute
 import `in`.prashant.paapp.core.data.model.ActivitySummaryStats
 import `in`.prashant.paapp.core.data.model.ActivityType
 import `in`.prashant.paapp.core.data.model.DailyGoalType
+import `in`.prashant.paapp.core.data.model.DailyStepTrendPoint
+import `in`.prashant.paapp.core.data.model.FitnessMetricsCalculator
+import `in`.prashant.paapp.core.data.model.FocusSession
+import `in`.prashant.paapp.core.data.model.HabitCategory
+import `in`.prashant.paapp.core.data.model.HabitStatsCalculator
+import `in`.prashant.paapp.core.data.model.HabitWithStats
 import `in`.prashant.paapp.core.data.model.MeasurementSystem
 import `in`.prashant.paapp.core.data.model.UserProfile
+import `in`.prashant.paapp.core.data.model.WeeklyInsights
+import `in`.prashant.paapp.core.data.model.WeeklyInsightsCalculator
 import `in`.prashant.paapp.core.data.profile.UserProfileRepository
 import `in`.prashant.paapp.core.data.repository.ActivityRepository
+import `in`.prashant.paapp.core.data.repository.CalendarEventRepository
+import `in`.prashant.paapp.core.data.repository.DailyStepRepository
+import `in`.prashant.paapp.core.data.repository.ProductivityRepository
+import `in`.prashant.paapp.core.data.repository.TaskRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -63,6 +79,19 @@ data class ActivityUiState(
     val activityPreferences: Set<`in`.prashant.paapp.core.data.model.ActivityPreference> = emptySet(),
     val routeTrackingEnabled: Boolean = false,
     val todaySteps: Int? = null,
+    val todayAutoSteps: Int = 0,
+    val strideLengthMeters: Float = FitnessMetricsCalculator.DEFAULT_STRIDE_LENGTH_METERS,
+    val autoEstimatedDistanceKm: Double = 0.0,
+    val autoEstimatedDurationLabel: String = "0m",
+    val autoEstimatedCaloriesKcal: Int? = null,
+    val sensorLabel: String = "Unavailable",
+    val sensorAvailability: StepSensorAvailability = StepSensorAvailability.HARDWARE_UNAVAILABLE,
+    val weeklyStepTrend: List<DailyStepTrendPoint> = emptyList(),
+    val monthlyStepTrend: List<DailyStepTrendPoint> = emptyList(),
+    val habitsWithStats: List<HabitWithStats> = emptyList(),
+    val activeFocusSession: FocusSession? = null,
+    val focusRemainingSeconds: Long = 0L,
+    val weeklyInsights: WeeklyInsights? = null,
     val todayDistanceKm: Double = 0.0,
     val stepsDisplay: String = "—",
     val distanceDisplay: String = "0.0 km",
@@ -74,6 +103,11 @@ class ActivityViewModel(
     userProfileRepository: UserProfileRepository,
     private val activityRepository: ActivityRepository? = null,
     private val sessionController: ActivitySessionController? = null,
+    private val dailyStepRepository: DailyStepRepository? = null,
+    private val allDayStepTracker: AllDayStepTracker? = null,
+    private val productivityRepository: ProductivityRepository? = null,
+    private val taskRepository: TaskRepository? = null,
+    private val calendarEventRepository: CalendarEventRepository? = null,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : ViewModel() {
 
@@ -84,10 +118,20 @@ class ActivityViewModel(
     private val wantRouteOverrideFlow = MutableStateFlow<Boolean?>(null)
     private val selectedDetailFlow = MutableStateFlow<ActivitySessionWithRoute?>(null)
     private val pendingDeleteFlow = MutableStateFlow<Long?>(null)
+    private val focusTickerFlow = MutableStateFlow(clock.millis())
 
     private val dayFormatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
     private val shortRangeFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
     private val monthFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())
+
+    init {
+        viewModelScope.launch {
+            while (true) {
+                focusTickerFlow.value = clock.millis()
+                delay(1_000L)
+            }
+        }
+    }
 
     private val selectionFlow = combine(
         selectedHistoryDateFlow,
@@ -99,13 +143,39 @@ class ActivityViewModel(
         ActivityUiSelection(date, period, startType, wantRoute, detail)
     }
 
+    private val fitnessAndProductivityFlow = combine(
+        dailyStepRepository?.observeAllAggregates() ?: flowOf(emptyList()),
+        allDayStepTracker?.sensorInfo ?: flowOf(HardwareStepSensorInfo(StepSensorAvailability.HARDWARE_UNAVAILABLE, false, false)),
+        productivityRepository?.observeActiveHabits() ?: flowOf(emptyList()),
+        productivityRepository?.observeAllHabitCompletions() ?: flowOf(emptyList()),
+        productivityRepository?.observeAllFocusSessions() ?: flowOf(emptyList()),
+    ) { stepAggs, sensorInfo, habits, completions, focusSessions ->
+        FitnessProdBundle(stepAggs, sensorInfo, habits, completions, focusSessions)
+    }
+
+    private val plannerContextFlow = combine(
+        taskRepository?.observeAllTasks() ?: flowOf(emptyList()),
+        taskRepository?.observeAllOccurrences() ?: flowOf(emptyList()),
+        calendarEventRepository?.observeAllEvents() ?: flowOf(emptyList()),
+    ) { tasks, occs, events -> Triple(tasks, occs, events) }
+
     val uiState: StateFlow<ActivityUiState> = combine(
         selectionFlow,
         pendingDeleteFlow,
         userProfileRepository.userProfile,
         activityRepository?.observeAllSessions() ?: flowOf(emptyList()),
-        sessionController?.trackingState ?: flowOf(LiveActivityTrackingState()),
-    ) { sel, pendingDeleteId, profile, allSessions, tracking ->
+        combine(
+            sessionController?.trackingState ?: flowOf(LiveActivityTrackingState()),
+            fitnessAndProductivityFlow,
+            plannerContextFlow,
+            focusTickerFlow,
+        ) { tracking, fp, plannerCtx, nowTick -> Quad(tracking, fp, plannerCtx, nowTick) },
+    ) { sel, pendingDeleteId, profile, allSessions, quad ->
+        val tracking = quad.first
+        val fp = quad.second
+        val (allTasks, allOccs, allEvents) = quad.third
+        val nowMillis = quad.fourth
+
         val currentToday = LocalDate.now(clock)
         val weekDays = buildWeekStrip(referenceToday = currentToday, anchorDate = sel.date)
         val completedSessions = allSessions.filter { it.status == ActivitySessionStatus.COMPLETED }
@@ -141,9 +211,47 @@ class ActivityViewModel(
 
         val todayAll = allSessions.filter { it.localDate == currentToday }
         val todayStepValues = todayAll.mapNotNull { it.stepsCount }
-        val todaySteps = if (todayStepValues.isEmpty()) null else todayStepValues.sum()
-        val todayDistanceKm = todayAll.sumOf { it.distanceKm }
+        val todayAutoSteps = fp.stepAggregates.firstOrNull { it.localDate == currentToday }?.totalSteps ?: 0
+        val todaySteps = when {
+            todayAutoSteps > 0 -> todayAutoSteps
+            todayStepValues.isNotEmpty() -> todayStepValues.sum()
+            else -> null
+        }
+        val strideMeters = FitnessMetricsCalculator.resolveStrideLengthMeters(
+            customStrideLengthMeters = profile.strideLengthMeters,
+            heightCm = profile.heightCm,
+        )
+        val autoEstDistKm = FitnessMetricsCalculator.estimateDistanceKm(todayAutoSteps, strideMeters)
+        val autoEstDurationMs = FitnessMetricsCalculator.estimateWalkingDurationMillis(todayAutoSteps)
+        val autoEstCalories = FitnessMetricsCalculator.estimateStepCaloriesKcal(todayAutoSteps, profile.weightKg)
 
+        val weeklyTrend = FitnessMetricsCalculator.buildTrendSeries(fp.stepAggregates, currentToday, 7, strideMeters)
+        val monthlyTrend = FitnessMetricsCalculator.buildTrendSeries(fp.stepAggregates, currentToday, 30, strideMeters)
+
+        val habitStats = HabitStatsCalculator.buildHabitStats(fp.habits, fp.completions, currentToday)
+        val activeFocus = fp.focusSessions.firstOrNull { it.status == `in`.prashant.paapp.core.data.model.FocusSessionStatus.ACTIVE }
+        val focusRemSec = if (activeFocus != null) {
+            val targetMs = activeFocus.targetDurationMinutes * 60_000L
+            val elapsedMs = (nowMillis - activeFocus.startedAtMillis).coerceAtLeast(0L)
+            ((targetMs - elapsedMs) / 1_000L).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+
+        val insights = WeeklyInsightsCalculator.calculate(
+            endDate = currentToday,
+            dailySteps = fp.stepAggregates,
+            strideLengthMeters = strideMeters,
+            gpsSessions = allSessions,
+            focusSessions = fp.focusSessions,
+            tasks = allTasks,
+            occurrences = allOccs,
+            calendarEvents = allEvents,
+            habits = fp.habits,
+            habitCompletions = fp.completions,
+        )
+
+        val todayDistanceKm = todayAll.sumOf { it.distanceKm }
         val wantRoute = sel.wantRouteOverride ?: (tracking.locationPermissionGranted && tracking.locationServicesEnabled)
 
         val recordItems = periodSessions.map { s ->
@@ -175,6 +283,19 @@ class ActivityViewModel(
             activityPreferences = profile.activityPreferences,
             routeTrackingEnabled = profile.routeTrackingEnabled,
             todaySteps = todaySteps,
+            todayAutoSteps = todayAutoSteps,
+            strideLengthMeters = strideMeters,
+            autoEstimatedDistanceKm = autoEstDistKm,
+            autoEstimatedDurationLabel = FitnessMetricsCalculator.formatEstimatedDuration(autoEstDurationMs),
+            autoEstimatedCaloriesKcal = autoEstCalories,
+            sensorLabel = fp.sensorInfo.activeSensorLabel,
+            sensorAvailability = fp.sensorInfo.availability,
+            weeklyStepTrend = weeklyTrend,
+            monthlyStepTrend = monthlyTrend,
+            habitsWithStats = habitStats,
+            activeFocusSession = activeFocus,
+            focusRemainingSeconds = focusRemSec,
+            weeklyInsights = insights,
             todayDistanceKm = todayDistanceKm,
             stepsDisplay = todaySteps?.let { "%,d".format(it) } ?: "—",
             distanceDisplay = "%.2f km".format(todayDistanceKm),
@@ -193,6 +314,11 @@ class ActivityViewModel(
 
     fun refreshTrackingCapabilities() {
         sessionController?.refreshCapabilities()
+        allDayStepTracker?.refreshSensorInfo()
+        allDayStepTracker?.startListening()
+        viewModelScope.launch {
+            runCatching { allDayStepTracker?.syncOnce() }
+        }
     }
 
     fun selectHistoryDate(date: LocalDate) {
@@ -241,23 +367,43 @@ class ActivityViewModel(
 
     fun pauseSession() {
         val controller = sessionController ?: return
-        viewModelScope.launch {
-            controller.pauseSession()
-        }
+        viewModelScope.launch { controller.pauseSession() }
     }
 
     fun resumeSession() {
         val controller = sessionController ?: return
-        viewModelScope.launch {
-            controller.resumeSession()
-        }
+        viewModelScope.launch { controller.resumeSession() }
     }
 
     fun finishSession(notes: String? = null) {
         val controller = sessionController ?: return
-        viewModelScope.launch {
-            controller.finishSession(notes = notes)
-        }
+        viewModelScope.launch { controller.finishSession(notes = notes) }
+    }
+
+    fun toggleHabit(habitId: Long) {
+        val repo = productivityRepository ?: return
+        viewModelScope.launch { repo.toggleHabitCompletion(habitId, LocalDate.now(clock)) }
+    }
+
+    fun addHabit(title: String, category: HabitCategory) {
+        val repo = productivityRepository ?: return
+        viewModelScope.launch { repo.createHabit(title = title, category = category) }
+    }
+
+    fun deleteHabit(habitId: Long) {
+        val repo = productivityRepository ?: return
+        viewModelScope.launch { repo.deleteHabit(habitId) }
+    }
+
+    fun startFocusSession(label: String, minutes: Int) {
+        val repo = productivityRepository ?: return
+        viewModelScope.launch { repo.startFocusSession(label = label, targetDurationMinutes = minutes) }
+    }
+
+    fun finishFocusSession(completed: Boolean) {
+        val repo = productivityRepository ?: return
+        val activeId = uiState.value.activeFocusSession?.id ?: return
+        viewModelScope.launch { repo.finishFocusSession(activeId, completed) }
     }
 
     fun openSessionDetail(sessionId: Long) {
@@ -314,12 +460,27 @@ class ActivityViewModel(
         val detail: ActivitySessionWithRoute?,
     )
 
+    private data class FitnessProdBundle(
+        val stepAggregates: List<`in`.prashant.paapp.core.data.model.DailyStepAggregate>,
+        val sensorInfo: HardwareStepSensorInfo,
+        val habits: List<`in`.prashant.paapp.core.data.model.Habit>,
+        val completions: List<`in`.prashant.paapp.core.data.model.HabitCompletion>,
+        val focusSessions: List<FocusSession>,
+    )
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
     companion object {
         fun provideFactory(
             shellRepository: FoundationShellRepository,
             userProfileRepository: UserProfileRepository,
             activityRepository: ActivityRepository? = null,
             sessionController: ActivitySessionController? = null,
+            dailyStepRepository: DailyStepRepository? = null,
+            allDayStepTracker: AllDayStepTracker? = null,
+            productivityRepository: ProductivityRepository? = null,
+            taskRepository: TaskRepository? = null,
+            calendarEventRepository: CalendarEventRepository? = null,
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -328,6 +489,11 @@ class ActivityViewModel(
                     userProfileRepository = userProfileRepository,
                     activityRepository = activityRepository,
                     sessionController = sessionController,
+                    dailyStepRepository = dailyStepRepository,
+                    allDayStepTracker = allDayStepTracker,
+                    productivityRepository = productivityRepository,
+                    taskRepository = taskRepository,
+                    calendarEventRepository = calendarEventRepository,
                 ) as T
             }
         }

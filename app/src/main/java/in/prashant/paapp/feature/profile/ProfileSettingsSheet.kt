@@ -628,6 +628,20 @@ fun ProfileSettingsSheet(
                             importBackupLauncher.launch(arrayOf("application/json", "text/plain"))
                         },
                         onRequestRetentionCleanup = { confirmRetentionCleanup = true },
+                        onToggleAllDaySteps = { enable ->
+                            persistMergedProfile { it.copy(allDayStepTrackingEnabled = enable) }
+                        },
+                        onStrideLengthChange = { meters ->
+                            persistMergedProfile { it.copy(strideLengthMeters = meters) }
+                        },
+                        onToggleVoiceQuickSave = { enable ->
+                            persistMergedProfile { it.copy(voiceQuickSaveEnabled = enable) }
+                        },
+                        onOpenBatterySettings = {
+                            runCatching {
+                                context.startActivity(PermissionStatusHelper.batteryOptimizationSettingsIntent())
+                            }
+                        },
                         onRequestClearActivityOnly = { confirmClearActivityOnly = true },
                         onRequestClearPlannerOnly = { confirmClearPlannerOnly = true },
                         onRequestWipeAllData = { confirmWipeAllData = true },
@@ -1679,6 +1693,10 @@ private fun AccessAndRetentionPane(
     onOpenPrivacyPolicy: () -> Unit,
     onOpenTermsOfUse: () -> Unit,
     backupSupported: Boolean,
+    onToggleAllDaySteps: (Boolean) -> Unit = {},
+    onStrideLengthChange: (Float) -> Unit = {},
+    onToggleVoiceQuickSave: (Boolean) -> Unit = {},
+    onOpenBatterySettings: () -> Unit = {},
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(PAAppTheme.spacing.md)) {
         // Permissions Overview Card
@@ -1718,6 +1736,38 @@ private fun AccessAndRetentionPane(
                     checked = activityGranted && userProfile.activityTrackingEnabled,
                     onCheckedChange = onToggleActivityRecognition,
                 )
+                PermissionSwitchRow(
+                    label = "All-day automatic steps",
+                    subtitle = "Uses low-power hardware step counter without continuous GPS",
+                    checked = userProfile.allDayStepTrackingEnabled,
+                    onCheckedChange = onToggleAllDaySteps,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val activeStrideMeters = `in`.prashant.paapp.core.data.model.FitnessMetricsCalculator.resolveStrideLengthMeters(
+                        customStrideLengthMeters = userProfile.strideLengthMeters,
+                        heightCm = userProfile.heightCm,
+                    )
+                    Text(
+                        text = "Stride length for step distance est.: ${(activeStrideMeters * 100f).roundToInt()} cm",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = activeStrideMeters,
+                        onValueChange = { onStrideLengthChange(it) },
+                        valueRange = `in`.prashant.paapp.core.data.model.FitnessMetricsCalculator.MIN_STRIDE_LENGTH_METERS..
+                            `in`.prashant.paapp.core.data.model.FitnessMetricsCalculator.MAX_STRIDE_LENGTH_METERS,
+                    )
+                }
+                PermissionSwitchRow(
+                    label = "Voice quick-save (low-risk only)",
+                    subtitle = "Auto-save unambiguous tasks/events/alarms; deletes always confirm",
+                    checked = userProfile.voiceQuickSaveEnabled,
+                    onCheckedChange = onToggleVoiceQuickSave,
+                )
+                TextButton(onClick = onOpenBatterySettings) {
+                    Text("Review Vivo / Android battery optimization")
+                }
                 val locationSubtitle = when {
                     !locationGranted -> "Off until you opt in (precise mode recommended)"
                     !isLocationServicesEnabled -> "Permission granted, device Location Services OFF"

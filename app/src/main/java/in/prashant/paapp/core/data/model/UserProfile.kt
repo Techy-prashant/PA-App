@@ -135,6 +135,10 @@ data class UserProfile(
     val alarmVibrationEnabled: Boolean = true,
     val timeFormatPreference: TimeFormatPreference = TimeFormatPreference.SYSTEM,
     val localDataRetention: LocalDataRetention = LocalDataRetention.ONE_YEAR,
+    val strideLengthMeters: Float? = null,
+    val allDayStepTrackingEnabled: Boolean = true,
+    val voiceQuickSaveEnabled: Boolean = false,
+    val focusDndConsentEnabled: Boolean = false,
     val onboardingCompleted: Boolean = false,
 ) {
     val hasPersonalDetails: Boolean

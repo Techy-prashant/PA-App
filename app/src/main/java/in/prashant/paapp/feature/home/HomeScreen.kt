@@ -193,6 +193,7 @@ fun HomeScreen(
                                         dailyGoalType = uiState.dailyGoalType,
                                         dailyStepGoal = uiState.dailyStepGoal,
                                         dailyDistanceGoalKm = uiState.dailyDistanceGoalKm,
+                                        estimatedStepDistanceKm = uiState.autoEstimatedDistanceKm,
                                         onOpenActivity = onNavigateToActivity,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -220,6 +221,7 @@ fun HomeScreen(
                                     onQuickAddTask = onQuickAddTask,
                                     nextReminder = uiState.nextUpcomingReminder,
                                     nextAlarm = uiState.nextUpcomingAlarm,
+                                    nextEvent = uiState.nextUpcomingEvent,
                                     ringingAlarm = uiState.ringingAlarm,
                                     onToggleReminderComplete = onToggleReminderCompleted,
                                     onReminderClick = onReminderClick,
@@ -269,6 +271,7 @@ fun HomeScreen(
                                 dailyGoalType = uiState.dailyGoalType,
                                 dailyStepGoal = uiState.dailyStepGoal,
                                 dailyDistanceGoalKm = uiState.dailyDistanceGoalKm,
+                                estimatedStepDistanceKm = uiState.autoEstimatedDistanceKm,
                                 onOpenActivity = onNavigateToActivity,
                                 modifier = Modifier.weight(1f),
                             )
@@ -296,6 +299,7 @@ fun HomeScreen(
                             onQuickAddTask = onQuickAddTask,
                             nextReminder = uiState.nextUpcomingReminder,
                             nextAlarm = uiState.nextUpcomingAlarm,
+                            nextEvent = uiState.nextUpcomingEvent,
                             ringingAlarm = uiState.ringingAlarm,
                             onToggleReminderComplete = onToggleReminderCompleted,
                             onReminderClick = onReminderClick,

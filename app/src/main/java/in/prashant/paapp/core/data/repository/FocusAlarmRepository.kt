@@ -16,6 +16,7 @@ interface FocusAlarmRepository {
         isEnabled: Boolean = true,
         snoozeDurationMinutes: Int = FocusAlarm.DEFAULT_SNOOZE_MINUTES,
         requireCameraDismiss: Boolean = true,
+        soundUri: String? = null,
     ): Long
 
     suspend fun updateAlarm(alarm: FocusAlarm)
